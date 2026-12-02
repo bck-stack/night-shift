@@ -1,0 +1,96 @@
+"""Numeric grounding verification for generated Cortensor morning reports."""
+
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import dataclass
+from typing import Iterable
+
+
+_DATE_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+_TIME_RE = re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?\b")
+_NUMBER_RE = re.compile(r"(?<![A-Za-z0-9_])[-+]?\d[\d,]*(?:\.\d+)?%?")
+
+
+@dataclass(frozen=True)
+class GroundingResult:
+    ok: bool
+    checked_numbers: list[str]
+    ungrounded_numbers: list[str]
+    allowed_count: int
+
+
+def _build_allowed_numbers(
+    metrics: dict[str, float],
+    extra_values: Iterable[float] = (),
+) -> list[float]:
+    allowed: set[float] = set()
+    for name, value in metrics.items():
+        if math.isnan(value) or math.isinf(value):
+            continue
+        allowed.add(float(value))
+        allowed.add(round(float(value), 2))
+        allowed.add(round(float(value), 1))
+        allowed.add(float(round(value)))
+        if name.endswith("_ms"):
+            sec = float(value) / 1000.0
+            allowed.add(sec)
+            allowed.add(round(sec, 2))
+            allowed.add(round(sec, 1))
+    for extra in extra_values:
+        if not (math.isnan(extra) or math.isinf(extra)):
+            allowed.add(float(extra))
+            allowed.add(round(float(extra), 2))
+            allowed.add(round(float(extra), 1))
+    return sorted(allowed)
+
+
+def _matches_any(candidate: float, allowed: list[float], rel_tol: float) -> bool:
+    for ref in allowed:
+        if ref == 0.0:
+            if abs(candidate) <= 1e-9:
+                return True
+            continue
+        if abs(candidate - ref) <= max(1e-6, abs(ref) * rel_tol):
+            return True
+    return False
+
+
+def verify_report_grounding(
+    text: str,
+    metrics: dict[str, float],
+    *,
+    extra_values: Iterable[float] = (),
+    rel_tol: float = 0.015,
+) -> GroundingResult:
+    """Verify every numeric literal in ``text`` traces back to ``metrics`` or ``extra_values``.
+
+    ISO dates (``YYYY-MM-DD``) and clock times (``HH:MM``) are masked before scanning so
+    timestamps in the header do not cause false positives.
+    """
+    scrubbed = _DATE_RE.sub(" <DATE> ", text)
+    scrubbed = _TIME_RE.sub(" <TIME> ", scrubbed)
+
+    allowed = _build_allowed_numbers(metrics, extra_values)
+    checked: list[str] = []
+    ungrounded: list[str] = []
+
+    for match in _NUMBER_RE.finditer(scrubbed):
+        token = match.group(0)
+        cleaned = token.rstrip("%").replace(",", "")
+        try:
+            value = float(cleaned)
+        except ValueError:
+            continue
+        checked.append(token)
+        # Allow both signed and unsigned representation if delta/negative appears
+        if not (_matches_any(value, allowed, rel_tol) or _matches_any(abs(value), allowed, rel_tol)):
+            ungrounded.append(token)
+
+    return GroundingResult(
+        ok=len(ungrounded) == 0,
+        checked_numbers=checked,
+        ungrounded_numbers=ungrounded,
+        allowed_count=len(allowed),
+    )
