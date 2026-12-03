@@ -10,7 +10,7 @@ Autonomous **PyClaw (`openminion`)** operations monitor, morning digest reporter
 - Collects 15-minute telemetry from Cortensor Explorer (`api/v2/*`), Dashboard backend (`db-be-mainnet1.cortensor.network`), and Portal `/health`.
 - Generates phone-friendly Telegram morning reports with `"What changed since yesterday"` diffs, deterministic numeric grounding (`grounding.py`), and a second **PyClaw Verifier** subagent.
 - Provides private per-node operator alerts via Telegram (`/watch <0xAddress>`, `/unwatch`, `/status`) backed by live `/all-node-version-summary` and `/leaderboard` joins (verified live; legacy `/stats/node/{address}` returns HTTP 404).
-- Publishes a static public status page (`docs/status/index.html`) tracking uptime %, collector latency, provider fallback switches, recoveries, and Portal requests served.
+- Publishes a public status page every hour (https://bck-stack.github.io/night-shift/status/) tracking uptime %, collector latency, provider fallback switches, recoveries, and Portal requests served.
 - Sample soak archive (`runs/sample-soak/`, ~37 min active collection, 61 events) plus 20-turn OpenRouter benchmark (`runs/openrouter-20-turns/`) committed; full 7-day run scheduled on Debian 12 `e2-micro`.
 
 ## Building Blocks Tested

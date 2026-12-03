@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Publish the generated status page (docs/status) to the gh-pages branch, served by GitHub Pages.
+# Regenerate the status page from the live database and run logs, then publish it to the gh-pages
+# branch, served by GitHub Pages.
 # Runs hourly from night-shift-status.timer. Uses a repo-scoped deploy key (ssh host alias
 # "github-status"); the main branch is protected so this key can only update gh-pages.
 set -euo pipefail
@@ -7,9 +8,6 @@ set -euo pipefail
 REPO_DIR="${NIGHT_SHIFT_REPO_DIR:-$HOME/night-shift}"
 PAGES_DIR="${NIGHT_SHIFT_PAGES_DIR:-$HOME/night-shift-pages}"
 REMOTE="${NIGHT_SHIFT_PAGES_REMOTE:-git@github-status:bck-stack/night-shift.git}"
-SRC="$REPO_DIR/docs/status"
-
-[ -f "$SRC/index.html" ] && [ -f "$SRC/status.json" ] || { echo "[publish-status] no status page yet in $SRC"; exit 0; }
 
 if [ ! -d "$PAGES_DIR/.git" ]; then
   mkdir -p "$PAGES_DIR"
@@ -22,7 +20,7 @@ if git fetch -q origin gh-pages 2>/dev/null; then
 fi
 
 mkdir -p status
-cp "$SRC/index.html" "$SRC/status.json" status/
+"$REPO_DIR/.venv/bin/night-shift" --root "$REPO_DIR" status-page --out "$PAGES_DIR/status" >/dev/null
 [ -f index.html ] || printf '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=status/"><a href="status/">Night Shift status</a>\n' > index.html
 touch .nojekyll
 

@@ -24,7 +24,7 @@ Tested all four operational audit/continuity features directly against installed
 - **Command run**: `openminion --home-root <root> --config <agents.json> sessions timeline --limit 50 --json morning-2026-12-03`
 - **Version / Fixture**: `openminion==0.1.25` · [`fixtures/session_timeline_sample.json`](../fixtures/session_timeline_sample.json)
 - **Observed output (abbreviated verbatim)**: `exit 0`, `"ok": true, "session_id": "morning-2026-12-03", "event_count": 11, "shown_count": 11` with chronological entries for `thread.decision`, `session.context.budget`, `memory.context.built`, `knowledge_graph.query.*`, `message.inbound`, `turn.outcome`, `memory.capture.result`, `policy_confirmation_prompt` (`kind: "approval"`, `status: "pending"`), and `run.completed`.
-- **What worked**: Clean structured timeline in both CLI JSON and in-process `build_timeline` / `timeline_payload`, powering `"What the agent did last night"` on `docs/status/index.html`.
+- **What worked**: Clean structured timeline in both CLI JSON and in-process `build_timeline` / `timeline_payload`, powering `"What the agent did last night"` on the public status page.
 - **What broke / quirk**:
   1. Direct CLI invocation prints `INFO` module bootstrap lines on stdout/stderr before JSON when run without silencing, requiring `_extract_json_from_cli_output`.
   2. Real runtime turns emit `"run.completed"` + `"turn.outcome"` + `"policy_confirmation_prompt"` (`kind: "approval"`) rather than `"turn.completed"` alone, so timeline excerpt extractors must inspect `kind == "approval"` and `run.completed`.

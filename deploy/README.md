@@ -31,7 +31,7 @@ Always-on systemd deployment for the 7-day Cortensor Night Shift unattended run.
 
 ## Public status page
 
-`night-shift supervise --status-out docs/status` rewrites `docs/status/index.html` and `status.json` every hour. `night-shift-status.timer` then runs `deploy/publish-status.sh` at minute 7, which commits the page to the `gh-pages` branch; GitHub Pages serves it at https://bck-stack.github.io/night-shift/status/. The publisher uses its own repo-scoped deploy key through the ssh alias `github-status`:
+`night-shift-status.timer` runs `deploy/publish-status.sh` at minute 7 of every hour: it regenerates the page from the live SQLite database and run logs (`night-shift status-page`) and commits it to the `gh-pages` branch; GitHub Pages serves it at https://bck-stack.github.io/night-shift/status/. The publisher uses its own repo-scoped deploy key through the ssh alias `github-status`:
 
 ```text
 Host github-status

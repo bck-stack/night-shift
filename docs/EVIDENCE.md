@@ -18,7 +18,7 @@ Every claim in `README.md` and `docs/FIELD-REPORT.md` maps directly to a committ
 | Sample soak archive (`61` events, `~37` min active collection, forced kill + resume) | `src/night_shift/endurance.py`, `deploy/` | `runs/sample-soak/summary.json`, `runs/sample-soak/forced_kill_resume.json`, `night-shift replay runs/sample-soak` |
 | 7-day Linux VM supervisor (`MemoryMax=700M`, daily rotation, disk pruning, backoff, heartbeat, resume) | `src/night_shift/endurance.py`, `deploy/` | `deploy/night-shift.service`, `deploy/setup-vm.sh`, `tests/test_reliability_deep.py::test_supervisor_recovers_after_simulated_network_drop` |
 | Per-node operator watch (`/watch`, `/unwatch`, `/status`) backed by live `/all-node-version-summary` + `/leaderboard` | `src/night_shift/watch.py`, `src/night_shift/storage.py` | `docs/SOURCES.md`, `tests/test_watch_and_matrix.py::test_watch_commands_rate_limit_unwatch_and_alerts` |
-| Public static status page (`docs/status/index.html`) | `src/night_shift/status_page.py` | `night-shift status-page --out docs/status`, `docs/status/index.html` |
+| Public status page, republished hourly from the VM (https://bck-stack.github.io/night-shift/status/) | `src/night_shift/status_page.py`, `deploy/publish-status.sh` | `night-shift status-page --out docs/status`, `gh-pages` branch |
 | Cortensor Corgent/Bardiel trust-layer availability check | `src/night_shift/agent.py::probe_cortensor_trust_layer` | `night-shift trust-probe` |
 | Automated unit/integration tests in CI (`openminion==0.1.25`) | `.github/workflows/ci.yml`, `tests/*.py` | `pytest -v` (`129 passed`) |
 

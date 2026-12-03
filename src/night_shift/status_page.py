@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import re
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -29,6 +30,9 @@ TRACKED_SIGNAL_KEYS = (
     "explorer.transactions_today",
     "explorer.total_blocks",
 )
+
+
+_DATED_RUN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def _read_json_if_exists(path: Path) -> dict[str, Any]:
@@ -75,15 +79,18 @@ def collect_status_data(
     portal_requests_served = int(sup_state.get("portal_requests_served", 0) or 0)
     provider_latencies: list[float] = []
     restarts_total = 0
+    starts_total = 0
 
     if runs_dir.is_dir():
-        for day_dir in sorted(p for p in runs_dir.iterdir() if p.is_dir()):
+        # Only dated run folders (YYYY-MM-DD) are part of the run; drill and sample folders are not.
+        for day_dir in sorted(p for p in runs_dir.iterdir() if p.is_dir() and _DATED_RUN.match(p.name)):
             events_file = day_dir / "events.jsonl"
             if not events_file.is_file():
                 continue
             d_ok = 0
             d_fail = 0
             d_restarts = 0
+            d_starts = 0
             d_portal = 0
             for raw_line in events_file.read_text(encoding="utf-8").splitlines():
                 raw_line = raw_line.strip()
@@ -102,6 +109,8 @@ def collect_status_data(
                         d_fail += 1
                 elif et == "restart":
                     d_restarts += 1
+                elif et == "supervisor_start":
+                    d_starts += 1
                 elif et == "turn" and ev.get("latency_ms") is not None:
                     provider_latencies.append(float(ev["latency_ms"]))
                     if str(ev.get("provider") or "").startswith("cortensor"):
@@ -109,6 +118,7 @@ def collect_status_data(
                 elif et == "portal_compare" and ev.get("portal_ok") is not None:
                     d_portal += 1
             restarts_total += d_restarts
+            starts_total += d_starts
             portal_requests_served = max(portal_requests_served, d_portal) if not sup_state else portal_requests_served
             daily_timeline.append(
                 {
@@ -116,6 +126,7 @@ def collect_status_data(
                     "collections_ok": d_ok,
                     "collections_failed": d_fail,
                     "restarts": d_restarts,
+                    "starts": d_starts,
                 }
             )
 
@@ -194,6 +205,7 @@ def collect_status_data(
         "provider_fallback_switches": int(sup_state.get("provider_switches", 0) or 0),
         "portal_requests_served_this_week": portal_requests_served,
         "restarts": restarts_total,
+        "process_starts": starts_total,
         "heartbeat": heartbeat,
         "daily_timeline": daily_timeline[-7:],
         "last_report": reports[0] if reports else None,
@@ -217,7 +229,7 @@ def render_status_html(data: dict[str, Any]) -> str:
     rep_date = html.escape(str(last_rep.get("report_date") or "pending"))
 
     timeline_rows = "".join(
-        f"<tr><td>{html.escape(str(row['date']))}</td><td>{row['collections_ok']}</td><td>{row['collections_failed']}</td><td>{row['restarts']}</td></tr>"
+        f"<tr><td>{html.escape(str(row['date']))}</td><td>{row['collections_ok']}</td><td>{row['collections_failed']}</td><td>{row.get('starts', 0)}</td><td>{row['restarts']}</td></tr>"
         for row in (data.get("daily_timeline") or [])
     ) or "<tr><td colspan='4'>No run directories recorded yet.</td></tr>"
 
@@ -337,7 +349,7 @@ def render_status_html(data: dict[str, Any]) -> str:
       <div class="kpi"><div class="label">Collections OK / Failed</div><div class="val">{data['collections_ok']} / {data['collections_failed']}</div></div>
       <div class="kpi"><div class="label">Avg collector latency</div><div class="val">{data['avg_collector_latency_ms']} ms</div></div>
       <div class="kpi"><div class="label">Portal requests this week</div><div class="val">{data['portal_requests_served_this_week']}</div></div>
-      <div class="kpi"><div class="label">Recoveries / Restarts</div><div class="val">{data['restarts']}</div></div>
+      <div class="kpi"><div class="label">Process starts / In-loop recoveries</div><div class="val">{data.get('process_starts', 0)} / {data['restarts']}</div></div>
       <div class="kpi"><div class="label">Provider fallback switches</div><div class="val">{data['provider_fallback_switches']}</div></div>
     </div>
 
@@ -349,7 +361,7 @@ def render_status_html(data: dict[str, Any]) -> str:
     <section class="card">
       <h2>7-Day Run Timeline</h2>
       <table>
-        <thead><tr><th>Date</th><th>Collections OK</th><th>Failed</th><th>Recoveries</th></tr></thead>
+        <thead><tr><th>Date (UTC)</th><th>Collections OK</th><th>Failed</th><th>Process starts</th><th>In-loop recoveries</th></tr></thead>
         <tbody>{timeline_rows}</tbody>
       </table>
     </section>
