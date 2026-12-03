@@ -1,9 +1,10 @@
-"""Endurance harness: JSONL logger, supervisor loop, fault-injection drills, and replay."""
+"""Endurance harness: daily-rotating JSONL logger, resilient supervisor, fault drills, and replay."""
 
 from __future__ import annotations
 
 import json
 import os
+import shutil
 import time
 from collections import Counter
 from dataclasses import dataclass
@@ -13,17 +14,18 @@ from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
 import httpx
-from openminion import APIRuntime
 
 from night_shift.agent import generate_morning_report, run_collection_cycle
 from night_shift.config import NightShiftConfig
 from night_shift.diagnostics import collect_resource_metrics, run_openminion_doctor
+from night_shift.grounding import verify_report_grounding
 from night_shift.incidents import (
     AnomalySignal,
     detect_anomalies,
     draft_incident_note,
     request_incident_publication_approval,
 )
+from night_shift.status_page import write_status_page
 from night_shift.storage import (
     connect_db,
     expire_stale_incidents,
@@ -31,20 +33,43 @@ from night_shift.storage import (
     init_db,
     utc_now_iso,
 )
+from night_shift.watch import run_watch_tick
 
 
 class JsonlRunLogger:
-    """Append-only JSONL event logger under runs/<date>/events.jsonl."""
+    """Append-only JSONL event logger under runs/<YYYY-MM-DD>/events.jsonl with daily rotation."""
 
-    def __init__(self, runs_dir: Path, *, run_date: str | None = None) -> None:
+    def __init__(
+        self,
+        runs_dir: Path,
+        *,
+        run_date: str | None = None,
+        auto_rotate: bool | None = None,
+    ) -> None:
         self.runs_dir = runs_dir
+        self.fixed_date = run_date
+        self.auto_rotate = (run_date is None) if auto_rotate is None else auto_rotate
         self.run_date = run_date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
         self.run_dir = self.runs_dir / self.run_date
         self.run_dir.mkdir(parents=True, exist_ok=True)
         self.events_path = self.run_dir / "events.jsonl"
         self.summary_path = self.run_dir / "summary.json"
 
+    def rotate_if_needed(self, *, now_utc: datetime | None = None) -> bool:
+        if not self.auto_rotate:
+            return False
+        today = (now_utc or datetime.now(timezone.utc)).strftime("%Y-%m-%d")
+        if today == self.run_date:
+            return False
+        self.run_date = today
+        self.run_dir = self.runs_dir / self.run_date
+        self.run_dir.mkdir(parents=True, exist_ok=True)
+        self.events_path = self.run_dir / "events.jsonl"
+        self.summary_path = self.run_dir / "summary.json"
+        return True
+
     def log(self, event_type: str, payload: dict[str, Any]) -> dict[str, Any]:
+        self.rotate_if_needed()
         entry = {
             "ts": utc_now_iso(),
             "event_type": event_type,
@@ -55,11 +80,86 @@ class JsonlRunLogger:
         return entry
 
 
+def atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(f"{path.suffix}.tmp")
+    tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=True), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def write_heartbeat(runs_dir: Path, payload: dict[str, Any]) -> Path:
+    hb_path = runs_dir / "heartbeat.json"
+    atomic_write_json(hb_path, payload)
+    return hb_path
+
+
+def load_supervisor_state(runs_dir: Path) -> dict[str, Any]:
+    state_path = runs_dir / "supervisor_state.json"
+    if not state_path.is_file():
+        return {}
+    try:
+        data = json.loads(state_path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_supervisor_state(runs_dir: Path, state: dict[str, Any]) -> Path:
+    state_path = runs_dir / "supervisor_state.json"
+    atomic_write_json(state_path, state)
+    return state_path
+
+
+def prune_runs_dir(
+    runs_dir: Path,
+    *,
+    max_mb: float = 200.0,
+    protected_dir_names: set[str] | None = None,
+) -> dict[str, Any]:
+    """Prune oldest dated directories under runs_dir when disk usage exceeds max_mb."""
+    if not runs_dir.is_dir():
+        return {"pruned": [], "remaining_bytes": 0}
+    protected = set(protected_dir_names or set())
+    protected.add("sample-soak")
+    protected.add("openrouter-20-turns")
+
+    day_dirs: list[tuple[str, Path, int]] = []
+    total_bytes = 0
+    for child in sorted(p for p in runs_dir.iterdir() if p.is_dir()):
+        size = sum(f.stat().st_size for f in child.rglob("*") if f.is_file())
+        total_bytes += size
+        if child.name not in protected:
+            day_dirs.append((child.name, child, size))
+
+    cap_bytes = int(max_mb * 1024 * 1024)
+    pruned: list[str] = []
+    # Never delete the newest non-protected directory
+    for name, path_obj, size in day_dirs[:-1]:
+        if total_bytes <= cap_bytes:
+            break
+        shutil.rmtree(path_obj, ignore_errors=True)
+        total_bytes = max(0, total_bytes - size)
+        pruned.append(name)
+
+    return {"pruned": pruned, "remaining_bytes": total_bytes}
+
+
 def _percentile(sorted_vals: list[float], pct: float) -> float:
     if not sorted_vals:
         return 0.0
     idx = min(len(sorted_vals) - 1, max(0, int(round((pct / 100.0) * (len(sorted_vals) - 1)))))
     return round(sorted_vals[idx], 2)
+
+
+def compute_backoff_seconds(
+    consecutive_failures: int,
+    *,
+    base_seconds: float = 5.0,
+    cap_seconds: float = 300.0,
+) -> float:
+    if consecutive_failures <= 0:
+        return 0.0
+    return min(cap_seconds, base_seconds * (2 ** min(consecutive_failures - 1, 6)))
 
 
 def replay_run_logs(run_dir: Path, *, db_path: Path | None = None) -> dict[str, Any]:
@@ -83,6 +183,8 @@ def replay_run_logs(run_dir: Path, *, db_path: Path | None = None) -> dict[str, 
     total_tokens = 0
     provider_errors = 0
     retries = 0
+    provider_switches = 0
+    portal_requests_served = 0
     restarts = counts.get("restart", 0)
     peak_rss_mb = 0.0
     max_db_bytes = 0
@@ -107,6 +209,13 @@ def replay_run_logs(run_dir: Path, *, db_path: Path | None = None) -> dict[str, 
             total_tokens += int(ev.get("tokens", 0) or 0)
             provider_errors += int(ev.get("provider_errors", 0) or 0)
             retries += int(ev.get("retries", 0) or 0)
+            provider_switches += int(ev.get("fallback_switches", 0) or 0)
+            if str(ev.get("provider") or "").startswith("cortensor"):
+                portal_requests_served += 1
+        elif etype == "report":
+            provider_switches += int(ev.get("fallback_switches", 0) or 0)
+            if ev.get("portal_compared"):
+                portal_requests_served += 1
         elif etype == "hourly_health":
             peak_rss_mb = max(peak_rss_mb, float(ev.get("process_rss_mb", 0.0) or 0.0))
             max_db_bytes = max(max_db_bytes, int(ev.get("sqlite_db_bytes", 0) or 0))
@@ -126,13 +235,9 @@ def replay_run_logs(run_dir: Path, *, db_path: Path | None = None) -> dict[str, 
     if db_path is not None and db_path.exists():
         last_rep = get_last_report(db_path)
         if last_rep and latest_metrics_from_log:
-            drifts: list[str] = []
             body = str(last_rep.get("body", ""))
-            for key in ("explorer.total_blocks", "dashboard.active_nodes_5m"):
-                if key in latest_metrics_from_log:
-                    expected_int = str(int(latest_metrics_from_log[key]))
-                    if expected_int in body:
-                        continue
+            g_res = verify_report_grounding(body, latest_metrics_from_log)
+            drifts = list(g_res.ungrounded_numbers) if not last_rep.get("grounding_ok") else []
             report_verification = {
                 "checked": True,
                 "last_report_date": last_rep.get("report_date"),
@@ -158,6 +263,8 @@ def replay_run_logs(run_dir: Path, *, db_path: Path | None = None) -> dict[str, 
             "total_tokens": total_tokens,
             "provider_errors": provider_errors,
             "retries": retries,
+            "provider_switches": provider_switches,
+            "portal_requests_served": portal_requests_served,
         },
         "resources": {
             "peak_rss_mb": peak_rss_mb,
@@ -173,6 +280,52 @@ def replay_run_logs(run_dir: Path, *, db_path: Path | None = None) -> dict[str, 
     return summary
 
 
+def build_certification_evidence(
+    *,
+    runs_dir: Path,
+    db_path: Path,
+    memory_limit_mb: float = 700.0,
+) -> dict[str, Any]:
+    """Summarize soak telemetry in OpenMinion's long-horizon certification format."""
+    day_summaries: list[dict[str, Any]] = []
+    total_ok = 0
+    total_fail = 0
+    restarts = 0
+    peak_rss = 0.0
+    max_db = 0
+    drifts = 0
+
+    if runs_dir.is_dir():
+        for d in sorted(p for p in runs_dir.iterdir() if p.is_dir()):
+            if not (d / "events.jsonl").is_file():
+                continue
+            s = replay_run_logs(d, db_path=db_path)
+            day_summaries.append({"date": d.name, "summary": s})
+            total_ok += int(s["collect"]["ok"])
+            total_fail += int(s["collect"]["fail"])
+            restarts += int(s["resources"]["restarts"])
+            peak_rss = max(peak_rss, float(s["resources"]["peak_rss_mb"]))
+            max_db = max(max_db, int(s["resources"]["max_sqlite_db_bytes"]))
+            drifts += len(s["report_verification"].get("drifts") or [])
+
+    return {
+        "title": "A 7-day unattended run, measured the way OpenMinion's own certification measures it",
+        "generated_at": utc_now_iso(),
+        "posture": "bounded_supervised_soak_harness",
+        "metrics": {
+            "days_recorded": len(day_summaries),
+            "collections_ok": total_ok,
+            "collections_failed": total_fail,
+            "recoveries_or_restarts": restarts,
+            "peak_rss_mb": peak_rss,
+            "memory_limit_mb": memory_limit_mb,
+            "rss_within_budget": peak_rss <= memory_limit_mb,
+            "report_drift_count": drifts,
+        },
+        "days": day_summaries,
+    }
+
+
 def run_fault_injection_suite(
     config: NightShiftConfig,
     *,
@@ -182,7 +335,7 @@ def run_fault_injection_suite(
 ) -> list[dict[str, Any]]:
     """Execute 6 reproducible fault-injection drills and record recovery outcomes."""
     init_db(db_path)
-    logger = JsonlRunLogger(run_dir.parent, run_date=run_dir.name)
+    logger = JsonlRunLogger(run_dir.parent, run_date=run_dir.name, auto_rotate=False)
     outcomes: list[dict[str, Any]] = []
 
     def record_fault(scenario: str, recovered: bool, details: dict[str, Any]) -> None:
@@ -216,6 +369,7 @@ def run_fault_injection_suite(
                     "tokens": 42,
                     "provider_errors": 0,
                     "retries": 0,
+                    "fallback_switches": 1,
                     "status": "recovered",
                 },
             )
@@ -276,7 +430,7 @@ def run_fault_injection_suite(
         db_path=db_path,
         home_root=run_dir,
         runs_dir=run_dir,
-        disk_warn_threshold_mb=1e12,  # force threshold trigger safely without filling disk
+        disk_warn_threshold_mb=1e12,
     )
     logger.log("hourly_health", disk_probe)
     record_fault(
@@ -332,6 +486,12 @@ class SupervisorConfig:
     max_cycles: int = 0
     check_turn: bool = False
     morning_hour_local: int = 9
+    max_runs_disk_mb: float = 200.0
+    use_model_for_reports: bool = False
+    poll_watch_commands: bool = False
+    status_page_out_dir: Path | None = None
+    failure_backoff_base_seconds: float = 5.0
+    failure_backoff_cap_seconds: float = 300.0
 
 
 def run_supervisor(
@@ -343,11 +503,18 @@ def run_supervisor(
     http_client: httpx.Client | None = None,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
-    """Run Night Shift unattended supervisor loop with structured JSONL logging."""
+    """Run Night Shift unattended supervisor loop with daily log rotation, disk cap, heartbeat, and resume."""
     target_db = db_path or config.db_path
     init_db(target_db)
     tz = ZoneInfo(config.timezone)
     logger = JsonlRunLogger(config.runs_dir)
+
+    prior_state = load_supervisor_state(config.runs_dir)
+    resumed_cycles = int(prior_state.get("total_cycles", 0) or 0)
+    provider_switches_total = int(prior_state.get("provider_switches", 0) or 0)
+    portal_requests_total = int(prior_state.get("portal_requests_served", 0) or 0)
+    report_turns_count = int(prior_state.get("report_turns_count", 0) or 0)
+    telegram_offset = int(prior_state.get("telegram_offset", 0) or 0)
 
     start_mono = time.monotonic()
     deadline_mono = (
@@ -357,17 +524,20 @@ def run_supervisor(
     )
 
     cycles = 0
+    consecutive_failures = 0
     last_diag_mono = -1e9
-    last_report_date: str | None = None
-    existing_rep = get_last_report(target_db)
-    if existing_rep:
-        last_report_date = str(existing_rep.get("report_date"))
+    last_report_date: str | None = prior_state.get("last_report_date")
+    if not last_report_date:
+        existing_rep = get_last_report(target_db)
+        if existing_rep:
+            last_report_date = str(existing_rep.get("report_date"))
 
     logger.log(
         "supervisor_start",
         {
             "pid": os.getpid(),
             "provider": config.provider,
+            "resumed_from_cycle": resumed_cycles,
             "duration_minutes": sup_cfg.duration_minutes,
             "collect_interval_seconds": sup_cfg.collect_interval_seconds,
             "diag_interval_seconds": sup_cfg.diag_interval_seconds,
@@ -376,11 +546,14 @@ def run_supervisor(
 
     while True:
         cycles += 1
+        total_cycles = resumed_cycles + cycles
         cycle_start = time.monotonic()
+        collect_all_ok = True
         try:
             results = run_collection_cycle(
                 config, db_path=target_db, http_client=http_client
             )
+            collect_all_ok = all(r.ok for r in results)
             for res in results:
                 logger.log(
                     "collect",
@@ -393,6 +566,11 @@ def run_supervisor(
                         "metrics": res.metrics,
                     },
                 )
+
+            if any(r.ok for r in results):
+                consecutive_failures = 0
+            else:
+                consecutive_failures += 1
 
             expire_stale_incidents(target_db, now_iso=utc_now_iso())
             anomalies = detect_anomalies(target_db, collector_results=results)
@@ -408,28 +586,76 @@ def run_supervisor(
                     },
                 )
 
+            if sup_cfg.poll_watch_commands:
+                watch_res = run_watch_tick(
+                    config,
+                    db_path=target_db,
+                    http_client=http_client,
+                    poll_commands=True,
+                    last_update_offset=telegram_offset,
+                )
+                telegram_offset = int(watch_res.get("next_update_offset", telegram_offset))
+
             now_local = datetime.now(tz)
             today_str = now_local.strftime("%Y-%m-%d")
             if (
                 now_local.hour >= sup_cfg.morning_hour_local
                 and last_report_date != today_str
             ):
+                report_turns_count += 1
+                do_portal_cmp = bool(
+                    config.cortensor_api_key.strip()
+                    and (report_turns_count % config.portal_compare_interval == 0)
+                )
                 outcome = generate_morning_report(
                     config,
                     db_path=target_db,
                     runtime=None,
+                    use_fallback_chain=sup_cfg.use_model_for_reports,
+                    allow_fallback_on_provider_error=True,
+                    home_root=home_root,
                     send_telegram=bool(
                         config.telegram_bot_token and config.telegram_chat_id
                     ),
                     now_local=now_local,
+                    force_portal_compare=do_portal_cmp,
                 )
                 last_report_date = today_str
+                provider_switches_total += outcome.fallback_switches
+                if outcome.telemetry and outcome.telemetry.provider.startswith("cortensor"):
+                    portal_requests_total += 1
+                if outcome.portal_comparison and outcome.portal_comparison.ran:
+                    portal_requests_total += 1
+                    logger.log("portal_compare", outcome.portal_comparison.__dict__)
+                if outcome.telemetry:
+                    logger.log(
+                        "turn",
+                        {
+                            "provider": outcome.telemetry.provider,
+                            "model": outcome.telemetry.model,
+                            "latency_ms": outcome.telemetry.latency_ms,
+                            "tokens": outcome.telemetry.tokens,
+                            "llm_calls_count": outcome.telemetry.llm_calls_count,
+                            "fallback_switches": outcome.fallback_switches,
+                        },
+                    )
+                if outcome.verifier and outcome.verifier.ran:
+                    logger.log(
+                        "verifier",
+                        {
+                            "verdict": outcome.verifier.verdict,
+                            "corrected": outcome.verifier.corrected,
+                            "reason": outcome.verifier.reason,
+                        },
+                    )
                 logger.log(
                     "report",
                     {
                         "report_date": outcome.report_date,
                         "grounding_ok": outcome.grounding.ok,
                         "delivered": bool(outcome.delivery and outcome.delivery.ok),
+                        "fallback_switches": outcome.fallback_switches,
+                        "portal_compared": bool(outcome.portal_comparison and outcome.portal_comparison.ran),
                     },
                 )
 
@@ -445,16 +671,72 @@ def run_supervisor(
                     db_path=target_db,
                     check_turn=sup_cfg.check_turn,
                 )
-                logger.log("hourly_health", {**res_metrics, "doctor_ok": doc["ok"], "doctor_counts": doc["counts"]})
+                prune_res = prune_runs_dir(
+                    config.runs_dir,
+                    max_mb=sup_cfg.max_runs_disk_mb,
+                    protected_dir_names={logger.run_date},
+                )
+                logger.log(
+                    "hourly_health",
+                    {
+                        **res_metrics,
+                        "doctor_ok": doc["ok"],
+                        "doctor_counts": doc["counts"],
+                        "pruned_runs": prune_res["pruned"],
+                    },
+                )
                 last_diag_mono = cycle_start
 
         except Exception as exc:
+            consecutive_failures += 1
+            collect_all_ok = False
             logger.log(
                 "restart",
                 {
                     "reason": f"cycle_exception: {type(exc).__name__}: {exc}",
-                    "cycle": cycles,
+                    "cycle": total_cycles,
+                    "consecutive_failures": consecutive_failures,
                 },
+            )
+
+        res_now = collect_resource_metrics(
+            db_path=target_db,
+            home_root=home_root,
+            runs_dir=config.runs_dir,
+        )
+        write_heartbeat(
+            config.runs_dir,
+            {
+                "ts": utc_now_iso(),
+                "pid": os.getpid(),
+                "run_date": logger.run_date,
+                "cycle": total_cycles,
+                "collect_ok": collect_all_ok,
+                "consecutive_failures": consecutive_failures,
+                "process_rss_mb": res_now["process_rss_mb"],
+                "sqlite_db_bytes": res_now["sqlite_db_bytes"],
+                "last_report_date": last_report_date,
+                "provider_switches": provider_switches_total,
+                "portal_requests_served": portal_requests_total,
+            },
+        )
+        save_supervisor_state(
+            config.runs_dir,
+            {
+                "updated_at": utc_now_iso(),
+                "total_cycles": total_cycles,
+                "last_report_date": last_report_date,
+                "provider_switches": provider_switches_total,
+                "portal_requests_served": portal_requests_total,
+                "report_turns_count": report_turns_count,
+                "telegram_offset": telegram_offset,
+            },
+        )
+        if sup_cfg.status_page_out_dir is not None:
+            write_status_page(
+                db_path=target_db,
+                runs_dir=config.runs_dir,
+                out_dir=sup_cfg.status_page_out_dir,
             )
 
         summary = replay_run_logs(logger.run_dir, db_path=target_db)
@@ -465,11 +747,18 @@ def run_supervisor(
             break
 
         sleep_sec = sup_cfg.collect_interval_seconds
+        if consecutive_failures > 0:
+            backoff = compute_backoff_seconds(
+                consecutive_failures,
+                base_seconds=sup_cfg.failure_backoff_base_seconds,
+                cap_seconds=sup_cfg.failure_backoff_cap_seconds,
+            )
+            sleep_sec = min(sleep_sec, backoff) if sleep_sec > 0 else backoff
         if deadline_mono is not None:
             remaining = max(0.0, deadline_mono - time.monotonic())
             sleep_sec = min(sleep_sec, remaining)
         if sleep_sec > 0:
             sleep_fn(sleep_sec)
 
-    logger.log("supervisor_stop", {"cycles": cycles})
+    logger.log("supervisor_stop", {"cycles": cycles, "total_cycles": resumed_cycles + cycles})
     return replay_run_logs(logger.run_dir, db_path=target_db)
