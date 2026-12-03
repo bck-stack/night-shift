@@ -72,10 +72,10 @@ Tested all four operational audit/continuity features directly against installed
 
 ## Bugs Found
 
-Every item was re-checked on `openminion==0.1.25` on 3 Dec 2026 against the current upstream code before listing. Upstream links are added once filed.
+Every item was re-checked on `openminion==0.1.25` on 3 Dec 2026 against the current upstream code, checked for duplicates, and filed upstream with a reproduction and a proposed fix.
 
-1. **`--demo` is ignored by `openminion run`**: the global flag is documented as "Use the built-in demo provider without external credentials", but only the interactive onboarding route reads it (`cli/commands/interactive.py`). `openminion --demo run "Reply with OK"` with an existing config still calls the configured provider (verified with `ollama` pointed at a closed port: `PROVIDER_ERROR … ollama request failed`, exit `2`).
-2. **`memctl consolidate` needs a working model even when there is nothing to do**: the LLM handle is built before the eligibility check, so an idle store fails with exit `2` when the provider key is not in the process environment (see section 3 above).
+1. **`--demo` is ignored by `openminion run`** ([openminion#968](https://github.com/openminion/openminion/issues/968)): the global flag is documented as "Use the built-in demo provider without external credentials", but only the interactive onboarding route reads it (`cli/commands/interactive.py`). `openminion --demo run "Reply with OK"` with an existing config still calls the configured provider (verified with `ollama` pointed at a closed port: `PROVIDER_ERROR … ollama request failed`, exit `2`).
+2. **`memctl consolidate` needs a working model even when there is nothing to do** ([openminion#969](https://github.com/openminion/openminion/issues/969)): the LLM handle is built before the eligibility check, so an idle store fails with exit `2` when the provider key is not in the process environment (see section 3 above).
 
 ## Behaviours We Had To Design Around (not bugs)
 
