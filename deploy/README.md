@@ -29,6 +29,17 @@ Always-on systemd deployment for the 7-day Cortensor Night Shift unattended run.
    journalctl -u night-shift.service -n 50 -f
    ```
 
+## Public status page
+
+`night-shift supervise --status-out docs/status` rewrites `docs/status/index.html` and `status.json` every hour. `night-shift-status.timer` then runs `deploy/publish-status.sh` at minute 7, which commits the page to the `gh-pages` branch; GitHub Pages serves it at https://bck-stack.github.io/night-shift/status/. The publisher uses its own repo-scoped deploy key through the ssh alias `github-status`:
+
+```text
+Host github-status
+  HostName github.com
+  IdentityFile ~/.ssh/ns_status
+  IdentitiesOnly yes
+```
+
 ## Unattended Guarantees
 
 - **Error reporting (optional)**: with `SENTRY_DSN` in `.env`, every run-log entry that is not a plain success (failed collection, restart, incident draft, blocked or corrected report, failed health probe) and every unhandled exception is sent to Sentry (`src/night_shift/observability.py`). Without a DSN nothing is sent.
