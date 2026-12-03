@@ -349,12 +349,27 @@ def request_incident_publication_approval(
     else:
         approved = False
         if approval_callback is not None:
-            decision = approval_callback(
-                "publish_incident_note",
-                {"target_incident_id": incident_id, "note_text": inc["draft_note"]},
-                f"approval:{incident_id}",
-            )
-            approved = bool(decision)
+            try:
+                decision = approval_callback(
+                    "publish_incident_note",
+                    {"target_incident_id": incident_id, "note_text": inc["draft_note"]},
+                    f"approval:{incident_id}",
+                )
+                approved = bool(decision)
+            except Exception as exc:
+                update_incident_status(
+                    target_db,
+                    incident_id,
+                    status="rejected",
+                    decided_at=now_iso,
+                    decision_reason=f"approval_callback_error: {type(exc).__name__}",
+                )
+                return {
+                    "ok": False,
+                    "status": "rejected",
+                    "incident_id": incident_id,
+                    "published": False,
+                }
         if not approved:
             update_incident_status(
                 target_db,

@@ -9,8 +9,14 @@ from typing import Iterable
 
 
 _DATE_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+_MONTH_DATE_RE = re.compile(
+    r"\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|"
+    r"Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2}(?:,\s*\d{4})?\b",
+    re.IGNORECASE,
+)
 _TIME_RE = re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?\b")
-_NUMBER_RE = re.compile(r"(?<![A-Za-z0-9_])[-+]?\d[\d,]*(?:\.\d+)?%?")
+_WINDOW_RE = re.compile(r"\b(?:5|10|15|30|60|180|360|720|1440)m\b")
+_NUMBER_RE = re.compile(r"(?<![A-Za-z0-9_])[-+]?\d[\d,]*(?:\.\d+)?(?:[eE][+-]?\d+)?%?")
 
 
 @dataclass(frozen=True)
@@ -70,7 +76,9 @@ def verify_report_grounding(
     timestamps in the header do not cause false positives.
     """
     scrubbed = _DATE_RE.sub(" <DATE> ", text)
+    scrubbed = _MONTH_DATE_RE.sub(" <DATE> ", scrubbed)
     scrubbed = _TIME_RE.sub(" <TIME> ", scrubbed)
+    scrubbed = _WINDOW_RE.sub(" <WIN> ", scrubbed)
 
     allowed = _build_allowed_numbers(metrics, extra_values)
     checked: list[str] = []

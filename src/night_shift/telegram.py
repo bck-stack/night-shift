@@ -82,3 +82,58 @@ def send_telegram_message(
     finally:
         if own_client:
             active_client.close()
+
+
+def split_telegram_message(text: str, *, max_len: int = 4000) -> list[str]:
+    """Split long Telegram messages along line boundaries below Telegram's 4096-char limit."""
+    if len(text) <= max_len:
+        return [text]
+    chunks: list[str] = []
+    current: list[str] = []
+    cur_len = 0
+    for line in text.splitlines(keepends=True):
+        if len(line) > max_len:
+            if current:
+                chunks.append("".join(current).rstrip())
+                current, cur_len = [], 0
+            for idx in range(0, len(line), max_len):
+                chunks.append(line[idx : idx + max_len])
+            continue
+        if cur_len + len(line) > max_len and current:
+            chunks.append("".join(current).rstrip())
+            current, cur_len = [], 0
+        current.append(line)
+        cur_len += len(line)
+    if current:
+        chunks.append("".join(current).rstrip())
+    return [c for c in chunks if c]
+
+
+def fetch_telegram_updates(
+    *,
+    bot_token: str,
+    offset: int = 0,
+    limit: int = 20,
+    client: httpx.Client | None = None,
+) -> list[dict[str, Any]]:
+    """Poll Telegram Bot API getUpdates once (non-blocking timeout=0)."""
+    token = bot_token.strip()
+    if not token:
+        return []
+    url = f"https://api.telegram.org/bot{token}/getUpdates"
+    own_client = client is None
+    active_client = client or httpx.Client(timeout=10.0)
+    try:
+        resp = active_client.get(url, params={"offset": offset, "limit": limit, "timeout": 0})
+        if resp.status_code >= 400:
+            return []
+        data = resp.json()
+        if not isinstance(data, dict) or not data.get("ok"):
+            return []
+        result = data.get("result")
+        return result if isinstance(result, list) else []
+    except (httpx.HTTPError, ValueError):
+        return []
+    finally:
+        if own_client:
+            active_client.close()

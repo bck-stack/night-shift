@@ -69,6 +69,14 @@ CREATE TABLE IF NOT EXISTS diagnostics (
     counts_json TEXT NOT NULL,
     raw_json TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS node_watches (
+    chat_id TEXT NOT NULL,
+    address TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    last_state_json TEXT,
+    PRIMARY KEY (chat_id, address)
+);
 """
 
 
@@ -360,3 +368,108 @@ def save_diagnostic(
         )
         conn.commit()
         return int(cur.lastrowid)
+
+
+def get_previous_day_metrics(
+    db_path: Path, *, before_iso_date: str
+) -> dict[str, float]:
+    """Return the latest stored metric values strictly prior to YYYY-MM-DD."""
+    cutoff = f"{before_iso_date}T00:00:00"
+    with connect_db(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT m.metric_name, m.metric_value
+            FROM metrics m
+            INNER JOIN (
+                SELECT metric_name, MAX(id) AS max_id
+                FROM metrics
+                WHERE collected_at < ?
+                GROUP BY metric_name
+            ) prev ON prev.max_id = m.id
+            """,
+            (cutoff,),
+        ).fetchall()
+    return {str(r["metric_name"]): float(r["metric_value"]) for r in rows}
+
+
+def get_recent_reports(db_path: Path, *, limit: int = 10) -> list[dict[str, Any]]:
+    with connect_db(db_path) as conn:
+        rows = conn.execute(
+            "SELECT * FROM reports ORDER BY id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def add_node_watch(
+    db_path: Path,
+    *,
+    chat_id: str,
+    address: str,
+    created_at: str | None = None,
+    max_per_chat: int = 10,
+) -> tuple[bool, str]:
+    """Subscribe a Telegram chat_id to a Cortensor node address (addresses only stored)."""
+    clean_addr = address.strip().lower()
+    stamp = created_at or utc_now_iso()
+    with connect_db(db_path) as conn:
+        existing = conn.execute(
+            "SELECT address FROM node_watches WHERE chat_id = ?",
+            (chat_id,),
+        ).fetchall()
+        addrs = {str(r["address"]) for r in existing}
+        if clean_addr in addrs:
+            return True, "already_watching"
+        if len(addrs) >= max_per_chat:
+            return False, f"limit_reached ({max_per_chat} max addresses per chat)"
+        conn.execute(
+            "INSERT INTO node_watches (chat_id, address, created_at, last_state_json) VALUES (?, ?, ?, NULL)",
+            (chat_id, clean_addr, stamp),
+        )
+        conn.commit()
+    return True, "added"
+
+
+def remove_node_watch(db_path: Path, *, chat_id: str, address: str) -> bool:
+    clean_addr = address.strip().lower()
+    with connect_db(db_path) as conn:
+        cur = conn.execute(
+            "DELETE FROM node_watches WHERE chat_id = ? AND address = ?",
+            (chat_id, clean_addr),
+        )
+        conn.commit()
+        return cur.rowcount > 0
+
+
+def list_node_watches(
+    db_path: Path, *, chat_id: str | None = None
+) -> list[dict[str, Any]]:
+    with connect_db(db_path) as conn:
+        if chat_id is not None:
+            rows = conn.execute(
+                "SELECT * FROM node_watches WHERE chat_id = ? ORDER BY created_at ASC",
+                (chat_id,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM node_watches ORDER BY chat_id, created_at ASC"
+            ).fetchall()
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        item = dict(row)
+        raw_state = item.get("last_state_json")
+        item["last_state"] = json.loads(raw_state) if raw_state else None
+        out.append(item)
+    return out
+
+
+def update_node_watch_state(
+    db_path: Path, *, chat_id: str, address: str, state: dict[str, Any]
+) -> None:
+    clean_addr = address.strip().lower()
+    with connect_db(db_path) as conn:
+        conn.execute(
+            "UPDATE node_watches SET last_state_json = ? WHERE chat_id = ? AND address = ?",
+            (json.dumps(state, ensure_ascii=True), chat_id, clean_addr),
+        )
+        conn.commit()

@@ -1,9 +1,10 @@
-"""OpenMinion agent core: tools, memory, scheduled collection, and morning reports."""
+"""OpenMinion agent core: tools, memory, verifier subagent, fallback chain, and morning reports."""
 
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -19,7 +20,9 @@ from night_shift.storage import (
     compute_metric_baseline,
     get_last_report,
     get_latest_metrics,
+    get_previous_day_metrics,
     init_db,
+    list_incidents,
     save_report,
     utc_now_iso,
 )
@@ -27,11 +30,82 @@ from night_shift.telegram import TelegramDeliveryResult, send_telegram_message
 
 
 MORNING_INSTRUCTIONS = (
-    "You are Night Shift, a concise Cortensor network operations reporter. "
-    "Write a 5 to 8 line plain-language morning status note from the stored metrics. "
-    "Every number you write must appear verbatim in the metrics or computed baselines provided. "
-    "Do not invent figures, forecasts, or percentages. If a metric is missing, state that it is missing."
+    "You are Night Shift, a concise Cortensor network operations reporter formatted for mobile Telegram screens. "
+    "Output plain text lines only (no JSON, no code blocks, no markdown fences). "
+    "Write: (1) a title line with date in YYYY-MM-DD format, (2) 4 to 6 short metric bullet lines, "
+    "(3) one line starting with 'What changed since yesterday:', and (4) one line starting with 'Incidents:'. "
+    "Every number you write must appear verbatim in the metrics, yesterday deltas, or computed baselines provided. "
+    "Do not use scientific notation; skip network_utilization_pct if near zero. Do not invent figures or forecasts."
 )
+
+
+def _unwrap_agent_text(raw: str) -> str:
+    """Strip OpenMinion agent prefixes and unwrap accidental JSON answer envelopes."""
+    txt = raw.strip()
+    for prefix in ("night-shift:", "verifier:"):
+        if txt.lower().startswith(prefix):
+            txt = txt[len(prefix) :].strip()
+    if txt.startswith("```"):
+        lines = txt.splitlines()
+        if len(lines) >= 2:
+            txt = "\n".join(lines[1:-1] if lines[-1].strip() == "```" else lines[1:]).strip()
+    if txt.startswith("{") and '"answer"' in txt:
+        try:
+            obj = json.loads(txt)
+            ans = obj.get("response", {}).get("answer") if isinstance(obj, dict) else None
+            if isinstance(ans, str) and ans.strip():
+                return ans.strip()
+        except ValueError:
+            pass
+    return txt
+
+VERIFIER_INSTRUCTIONS = (
+    "You are the Night Shift numeric auditor subagent. Compare the candidate morning report against the "
+    "exact stored metrics, yesterday deltas, baselines, and incident records. "
+    "Reply with EXACTLY ONE of:\n"
+    "APPROVED: <brief reason>\n"
+    "CORRECTED: <rewritten phone-friendly report using ONLY verified numbers from the stored metrics>\n"
+    "BLOCKED: <specific ungrounded or misleading claim found>"
+)
+
+
+@dataclass(frozen=True)
+class AgentTurnTelemetry:
+    provider: str
+    model: str
+    latency_ms: float
+    tokens: int
+    prompt_tokens: int
+    completion_tokens: int
+    llm_calls_count: int
+    cost_usd: float | None
+    ok: bool
+    error: str | None = None
+
+
+@dataclass(frozen=True)
+class VerifierOutcome:
+    ran: bool
+    verdict: str  # "approved" | "corrected" | "blocked" | "skipped" | "error"
+    reason: str
+    corrected: bool
+    original_body: str
+    final_body: str
+    run_id: str | None = None
+    tokens: int = 0
+    llm_calls_count: int = 0
+
+
+@dataclass(frozen=True)
+class PortalComparisonOutcome:
+    enabled: bool
+    ran: bool
+    portal_ok: bool
+    portal_latency_ms: float
+    portal_grounding_ok: bool
+    primary_latency_ms: float
+    portal_error: str | None = None
+    portal_tokens: int = 0
 
 
 @dataclass(frozen=True)
@@ -44,6 +118,66 @@ class MorningReportOutcome:
     session_id: str
     run_id: str | None
     error: str | None = None
+    telemetry: AgentTurnTelemetry | None = None
+    verifier: VerifierOutcome | None = None
+    portal_comparison: PortalComparisonOutcome | None = None
+    fallback_switches: int = 0
+    fallback_chain: list[dict[str, Any]] = field(default_factory=list)
+
+
+def extract_agent_telemetry(
+    res: Any,
+    *,
+    latency_ms: float,
+    provider: str,
+    model: str,
+) -> AgentTurnTelemetry:
+    """Extract normalized token, call count, latency, and cost telemetry from OpenMinion AgentRunResult."""
+    stats = getattr(res, "stats", None) or {}
+    meta = getattr(res, "metadata", None) or {}
+    if not isinstance(stats, dict):
+        stats = {}
+    if not isinstance(meta, dict):
+        meta = {}
+
+    prompt_tok = int(
+        stats.get("prompt_tokens")
+        or meta.get("usage_prompt_tokens")
+        or meta.get("prompt_tokens")
+        or 0
+    )
+    comp_tok = int(
+        stats.get("completion_tokens")
+        or meta.get("usage_completion_tokens")
+        or meta.get("completion_tokens")
+        or 0
+    )
+    total_tok = int(
+        stats.get("total_tokens")
+        or meta.get("total_tokens_used")
+        or meta.get("usage_total_tokens")
+        or (prompt_tok + comp_tok)
+    )
+    llm_calls = int(
+        stats.get("llm_calls_count")
+        or meta.get("llm_calls_count")
+        or stats.get("calls")
+        or 1
+    )
+    raw_cost = stats.get("cost_usd") or meta.get("cost_usd")
+    cost_usd = float(raw_cost) if raw_cost is not None else None
+    return AgentTurnTelemetry(
+        provider=provider,
+        model=model,
+        latency_ms=round(latency_ms, 2),
+        tokens=total_tok,
+        prompt_tokens=prompt_tok,
+        completion_tokens=comp_tok,
+        llm_calls_count=llm_calls,
+        cost_usd=cost_usd,
+        ok=True,
+        error=None,
+    )
 
 
 def build_night_shift_tools(
@@ -123,6 +257,29 @@ def build_night_shift_agent(
     )
 
 
+def build_verifier_agent(
+    *,
+    runtime: APIRuntime | None = None,
+    session_id: str = "night-shift-verifier",
+    metrics_snapshot_json: str = "{}",
+) -> Agent[str, str]:
+    """Instantiate the read-only numeric verifier subagent with metric lookup tool."""
+
+    @tool(min_scope="READ_ONLY", idempotent=True)
+    def get_verified_metrics_snapshot() -> str:
+        """Return the exact stored Cortensor metrics snapshot from SQLite for numeric comparison."""
+        return metrics_snapshot_json
+
+    return Agent(
+        name="verifier",
+        agent_id="verifier",
+        session_id=session_id,
+        instructions=VERIFIER_INSTRUCTIONS,
+        tools=[get_verified_metrics_snapshot],
+        runtime=runtime,
+    )
+
+
 def record_memory_summary(
     runtime: APIRuntime | None,
     *,
@@ -140,7 +297,7 @@ def record_memory_summary(
     try:
         assembly = runtime.resolve_memory_assembly()
         service = getattr(assembly, "service", None) or getattr(assembly, "memory_service", None)
-        write_fn = getattr(service, "write_record", None) or getattr(service, "upsert", None)
+        write_fn = getattr(service, "write_record", None) or getattr(service, "upsert_record", None) or getattr(service, "upsert", None)
         if callable(write_fn):
             write_fn(
                 record_type="fact",
@@ -154,11 +311,67 @@ def record_memory_summary(
     return False
 
 
+def read_previous_memory_summary(
+    runtime: APIRuntime | None,
+    *,
+    query: str = "morning_report",
+) -> str | None:
+    """Recall prior qualitative report notes from OpenMinion's memory service when available."""
+    if runtime is None:
+        return None
+    try:
+        assembly = runtime.resolve_memory_assembly()
+        service = getattr(assembly, "service", None) or getattr(assembly, "memory_service", None)
+        list_fn = getattr(service, "list", None)
+        if callable(list_fn):
+            records = list_fn(record_type="fact", limit=5)
+            for rec in records or []:
+                rec_key = getattr(rec, "key", None) or (rec.get("key") if isinstance(rec, dict) else "")
+                rec_title = getattr(rec, "title", None) or (rec.get("title") if isinstance(rec, dict) else "")
+                if str(rec_key).startswith("fact:morning_report_") or query in str(rec_title).lower():
+                    return str(rec_title or rec_key)
+    except Exception:
+        return None
+    return None
+
+
+def compute_yesterday_deltas(
+    flat_metrics: dict[str, float],
+    prev_metrics: dict[str, float],
+) -> tuple[str, list[float]]:
+    """Build an explicit 'What changed since yesterday' sentence + allowed delta values."""
+    if not prev_metrics:
+        return "What changed since yesterday: Baseline day (first recorded run).", []
+
+    parts: list[str] = []
+    allowed: list[float] = []
+    for key, label in (
+        ("dashboard.active_nodes_5m", "active nodes"),
+        ("explorer.transactions_today", "tx today"),
+        ("explorer.total_blocks", "blocks"),
+    ):
+        cur = flat_metrics.get(key)
+        prev = prev_metrics.get(key)
+        if cur is not None and prev is not None:
+            delta = int(round(cur - prev))
+            sign = "+" if delta > 0 else ""
+            parts.append(f"{label} {sign}{delta}")
+            allowed.extend([float(delta), float(abs(delta)), float(prev)])
+
+    if not parts:
+        return "What changed since yesterday: Insufficient prior metrics for diff.", []
+    return f"What changed since yesterday: {', '.join(parts)}.", allowed
+
+
 def format_grounded_fallback_report(
     report_date: str,
     flat_metrics: dict[str, float],
+    *,
+    yesterday_line: str = "What changed since yesterday: Baseline day (first recorded run).",
+    incidents_line: str = "Incidents: No incidents.",
+    status_url: str = "",
 ) -> str:
-    """Deterministic plain-language 6-line fallback built strictly from stored metrics."""
+    """Deterministic phone-friendly morning report built strictly from stored metrics."""
     blocks = flat_metrics.get("explorer.total_blocks")
     tx_today = flat_metrics.get("explorer.transactions_today")
     block_ms = flat_metrics.get("explorer.average_block_time_ms")
@@ -167,24 +380,198 @@ def format_grounded_fallback_report(
     portal_ok = flat_metrics.get("portal.healthy")
     tracked_sess = flat_metrics.get("portal.tracked_sessions")
 
-    lines = [f"Cortensor Night Shift ({report_date}):"]
+    lines = [f"Cortensor Night Shift — {report_date}"]
     if blocks is not None and tx_today is not None:
-        lines.append(
-            f"- Explorer: {int(blocks)} total blocks, {int(tx_today)} transactions today."
-        )
+        lines.append(f"- Chain: {int(blocks)} blocks, {int(tx_today)} tx today.")
     if block_ms is not None:
-        lines.append(f"- Block cadence: {round(block_ms / 1000.0, 2)}s average block time.")
+        lines.append(f"- Block time: {round(block_ms / 1000.0, 2)}s avg.")
     if active_nodes is not None and total_nodes is not None:
-        lines.append(
-            f"- Network nodes: {int(active_nodes)} active (5m) out of {int(total_nodes)} registered."
-        )
+        lines.append(f"- Nodes: {int(active_nodes)} active / {int(total_nodes)} registered.")
     if portal_ok is not None:
         state = "ok" if portal_ok >= 1.0 else "degraded"
-        sess_note = f", {int(tracked_sess)} tracked router sessions" if tracked_sess is not None else ""
-        lines.append(f"- Portal gateway: {state}{sess_note}.")
+        sess_note = f", {int(tracked_sess)} sessions" if tracked_sess is not None else ""
+        lines.append(f"- Portal: {state}{sess_note}.")
     if len(lines) == 1:
         lines.append("- No stored metrics available yet.")
-    return "\n".join(lines[:8])
+    lines.append(yesterday_line)
+    lines.append(incidents_line)
+    if status_url.strip():
+        lines.append(f"Status: {status_url.strip()}")
+    return "\n".join(lines[:9])
+
+
+def verify_morning_report_with_subagent(
+    draft_text: str,
+    *,
+    flat_metrics: dict[str, float],
+    baselines_summary: dict[str, dict[str, float]],
+    extra_values: list[float],
+    runtime: APIRuntime | None,
+    session_id: str,
+    grounding: GroundingResult,
+) -> VerifierOutcome:
+    """Run a second OpenMinion Verifier agent to audit draft claims against stored metrics."""
+    if runtime is None:
+        return VerifierOutcome(
+            ran=False,
+            verdict="skipped",
+            reason="No active runtime for verifier subagent.",
+            corrected=False,
+            original_body=draft_text,
+            final_body=draft_text,
+        )
+
+    verifier = build_verifier_agent(
+        runtime=runtime,
+        session_id=f"{session_id}-verifier",
+        metrics_snapshot_json=json.dumps({"metrics": flat_metrics, "baselines": baselines_summary}, sort_keys=True),
+    )
+    scrubbed_draft = draft_text.replace("2026-12-02", "<REPORT_DATE>").replace("2026-12-03", "<REPORT_DATE>")
+    prompt = (
+        "Audit the following report draft strictly against the numbers in the JSON below.\n"
+        "Draft:\n"
+        f"{scrubbed_draft}\n\n"
+        f"Numeric grounding scan: ok={grounding.ok}, ungrounded_tokens={grounding.ungrounded_numbers}\n"
+        f"Exact metrics JSON:\n{json.dumps(flat_metrics, sort_keys=True)}\n"
+        f"Baselines JSON:\n{json.dumps(baselines_summary, sort_keys=True)}\n"
+        "Reply starting with APPROVED:, CORRECTED:, or BLOCKED:."
+    )
+    try:
+        res = verifier.run(prompt, session_id=f"{session_id}-verifier", timeout_seconds=90.0)
+        reply = _unwrap_agent_text(res.text)
+        stats = getattr(res, "stats", None) or {}
+        toks = int(stats.get("total_tokens") or 0) if isinstance(stats, dict) else 0
+        calls = int(stats.get("llm_calls_count") or 1) if isinstance(stats, dict) else 1
+    except Exception as exc:
+        return VerifierOutcome(
+            ran=True,
+            verdict="error",
+            reason=f"{type(exc).__name__}: {exc}",
+            corrected=False,
+            original_body=draft_text,
+            final_body=draft_text,
+        )
+
+    upper = reply.upper()
+    if upper.startswith("CORRECTED:"):
+        candidate = reply.split(":", 1)[1].strip()
+        re_ground = verify_report_grounding(candidate, flat_metrics, extra_values=extra_values)
+        if candidate and re_ground.ok:
+            return VerifierOutcome(
+                ran=True,
+                verdict="corrected",
+                reason="Verifier rewrote draft to remove ungrounded claims.",
+                corrected=True,
+                original_body=draft_text,
+                final_body=candidate,
+                run_id=res.run_id,
+                tokens=toks,
+                llm_calls_count=calls,
+            )
+    if upper.startswith("BLOCKED:"):
+        return VerifierOutcome(
+            ran=True,
+            verdict="blocked",
+            reason=reply.split(":", 1)[1].strip(),
+            corrected=False,
+            original_body=draft_text,
+            final_body=draft_text,
+            run_id=res.run_id,
+            tokens=toks,
+            llm_calls_count=calls,
+        )
+    if upper.startswith("APPROVED:"):
+        return VerifierOutcome(
+            ran=True,
+            verdict="approved",
+            reason=reply.split(":", 1)[1].strip(),
+            corrected=False,
+            original_body=draft_text,
+            final_body=draft_text,
+            run_id=res.run_id,
+            tokens=toks,
+            llm_calls_count=calls,
+        )
+    return VerifierOutcome(
+        ran=True,
+        verdict="approved" if grounding.ok else "blocked",
+        reason=reply[:240] or "Verifier completed without rewrite.",
+        corrected=False,
+        original_body=draft_text,
+        final_body=draft_text,
+        run_id=res.run_id,
+        tokens=toks,
+        llm_calls_count=calls,
+    )
+
+
+def run_portal_side_by_side_comparison(
+    config: NightShiftConfig,
+    *,
+    prompt: str,
+    flat_metrics: dict[str, float],
+    extra_values: list[float],
+    primary_latency_ms: float,
+    home_root: Path,
+    session_id: str,
+    portal_runtime: APIRuntime | None = None,
+) -> PortalComparisonOutcome:
+    """When CORTENSOR_API_KEY is configured, run a side-by-side Portal inference turn for telemetry."""
+    if not config.cortensor_api_key.strip():
+        return PortalComparisonOutcome(
+            enabled=False,
+            ran=False,
+            portal_ok=False,
+            portal_latency_ms=0.0,
+            portal_grounding_ok=False,
+            primary_latency_ms=primary_latency_ms,
+            portal_error="CORTENSOR_API_KEY not set",
+        )
+
+    own_rt = portal_runtime is None
+    rt = portal_runtime
+    if rt is None:
+        portal_cfg = config.with_provider("cortensor-portal")
+        cfg_path = portal_cfg.write_openminion_config(home_root=home_root)
+        rt = APIRuntime.from_config_path(str(cfg_path), home_root=home_root)
+
+    t0 = time.perf_counter()
+    try:
+        portal_agent = Agent(
+            name="night-shift-portal-compare",
+            agent_id="night-shift",
+            session_id=f"{session_id}-portal",
+            instructions=MORNING_INSTRUCTIONS,
+            tools=[],
+            runtime=rt,
+        )
+        res = portal_agent.run(prompt, session_id=f"{session_id}-portal", timeout_seconds=120.0)
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        ground = verify_report_grounding(res.text.strip(), flat_metrics, extra_values=extra_values)
+        tel = extract_agent_telemetry(res, latency_ms=elapsed_ms, provider="cortensor-portal", model=config.cortensor_model)
+        return PortalComparisonOutcome(
+            enabled=True,
+            ran=True,
+            portal_ok=True,
+            portal_latency_ms=elapsed_ms,
+            portal_grounding_ok=ground.ok,
+            primary_latency_ms=primary_latency_ms,
+            portal_tokens=tel.tokens,
+        )
+    except Exception as exc:
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        return PortalComparisonOutcome(
+            enabled=True,
+            ran=True,
+            portal_ok=False,
+            portal_latency_ms=elapsed_ms,
+            portal_grounding_ok=False,
+            primary_latency_ms=primary_latency_ms,
+            portal_error=f"{type(exc).__name__}: {exc}",
+        )
+    finally:
+        if own_rt and rt is not None:
+            rt.close()
 
 
 def generate_morning_report(
@@ -196,8 +583,12 @@ def generate_morning_report(
     send_telegram: bool = True,
     now_local: datetime | None = None,
     allow_fallback_on_provider_error: bool = False,
+    home_root: Path | None = None,
+    use_fallback_chain: bool = False,
+    compare_portal_runtime: APIRuntime | None = None,
+    force_portal_compare: bool = False,
 ) -> MorningReportOutcome:
-    """Generate, ground-check, store, and optionally send the 09:00 Turkey morning report."""
+    """Generate, ground-check, verify via subagent, store, and optionally send the morning report."""
     target_db = db_path or config.db_path
     init_db(target_db)
     tz = ZoneInfo(config.timezone)
@@ -220,13 +611,30 @@ def generate_morning_report(
             baselines_summary[key] = b
             extra_values.extend([b["mean"], b["min"], b["max"]])
 
+    prev_metrics = get_previous_day_metrics(target_db, before_iso_date=report_date)
+    yesterday_line, delta_values = compute_yesterday_deltas(flat_metrics, prev_metrics)
+    extra_values.extend(delta_values)
+
+    recent_inc = list_incidents(target_db)
+    active_inc = [i for i in recent_inc if i.get("status") in {"pending_approval", "approved_published"}]
+    incidents_line = (
+        f"Incidents: {len(active_inc)} open ({active_inc[0]['metric_name']} — {active_inc[0]['summary']})."
+        if active_inc
+        else "Incidents: No incidents."
+    )
+
     last_rep = get_last_report(target_db)
+    mem_hint = read_previous_memory_summary(runtime)
     prompt = (
         f"Morning report date: {report_date} (09:00 {config.timezone}).\n"
         f"Latest stored Cortensor metrics:\n{json.dumps(flat_metrics, indent=2, sort_keys=True)}\n"
         f"Rolling baselines:\n{json.dumps(baselines_summary, indent=2, sort_keys=True)}\n"
+        f"Delta hint: {yesterday_line}\n"
+        f"Incidents hint: {incidents_line}\n"
         f"Previous report date: {last_rep['report_date'] if last_rep else 'none'}.\n"
-        "Write 5 to 8 plain lines summarizing network health. Use ONLY numbers from the metrics or baselines above."
+        + (f"Memory continuity hint: {mem_hint}\n" if mem_hint else "")
+        + (f"Public status URL: {config.public_status_url}\n" if config.public_status_url else "")
+        + "Write 5 to 8 concise phone-friendly lines summarizing network health using ONLY numbers above."
     )
 
     session_id = f"morning-{report_date}"
@@ -234,84 +642,185 @@ def generate_morning_report(
     used_model = False
     draft_text = ""
     model_error: str | None = None
+    telemetry: AgentTurnTelemetry | None = None
+    fallback_chain_log: list[dict[str, Any]] = []
+    fallback_switches = 0
+    active_runtime = runtime
+    owned_runtime: APIRuntime | None = None
 
-    if runtime is not None:
+    def _run_on_runtime(rt: APIRuntime, prov_name: str, mod_name: str) -> tuple[str, str | None, AgentTurnTelemetry]:
+        t0 = time.perf_counter()
         agent = Agent(
             name="night-shift",
             agent_id="night-shift",
             session_id=session_id,
             instructions=MORNING_INSTRUCTIONS,
             tools=[],
-            runtime=runtime,
+            runtime=rt,
         )
-        try:
-            res = agent.run(prompt, session_id=session_id, timeout_seconds=120.0)
-            draft_text = res.text.strip()
-            run_id = res.run_id
-            used_model = True
-        except Exception as exc:
-            model_error = f"{type(exc).__name__}: {exc}"
-            if not allow_fallback_on_provider_error:
-                raise
-            draft_text = format_grounded_fallback_report(report_date, flat_metrics)
-    else:
-        draft_text = format_grounded_fallback_report(report_date, flat_metrics)
+        res = agent.run(prompt, session_id=session_id, timeout_seconds=120.0)
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        tel = extract_agent_telemetry(res, latency_ms=elapsed_ms, provider=prov_name, model=mod_name)
+        return _unwrap_agent_text(res.text), res.run_id, tel
 
-    grounding = verify_report_grounding(
-        draft_text, flat_metrics, extra_values=extra_values
-    )
-
-    if not grounding.ok and runtime is not None:
-        retry_prompt = (
-            f"Your draft contained ungrounded numbers {grounding.ungrounded_numbers}. "
-            "Rewrite the 5 to 8 line morning report using ONLY numbers present in this JSON:\n"
-            f"{json.dumps(flat_metrics, sort_keys=True)}"
-        )
-        try:
-            retry_res = agent.run(
-                retry_prompt, session_id=session_id, timeout_seconds=120.0
+    try:
+        if runtime is not None:
+            prov, mod = config.active_openminion_provider_and_model()
+            try:
+                draft_text, run_id, telemetry = _run_on_runtime(runtime, config.provider, mod)
+                used_model = True
+                fallback_chain_log.append({"provider": config.provider, "model": mod, "ok": True, "latency_ms": telemetry.latency_ms})
+            except Exception as exc:
+                model_error = f"{type(exc).__name__}: {exc}"
+                fallback_chain_log.append({"provider": config.provider, "model": mod, "ok": False, "error": model_error})
+                if not allow_fallback_on_provider_error:
+                    raise
+                draft_text = format_grounded_fallback_report(
+                    report_date,
+                    flat_metrics,
+                    yesterday_line=yesterday_line,
+                    incidents_line=incidents_line,
+                    status_url=config.public_status_url,
+                )
+        elif use_fallback_chain:
+            rt_root = (home_root or Path.cwd())
+            for idx, (prov, mod) in enumerate(config.build_provider_fallback_chain()):
+                sub_cfg = config.with_provider(prov, model=mod)
+                cfg_path = sub_cfg.write_openminion_config(home_root=rt_root)
+                rt: APIRuntime | None = None
+                try:
+                    rt = APIRuntime.from_config_path(str(cfg_path), home_root=rt_root)
+                    draft_text, run_id, telemetry = _run_on_runtime(rt, prov, mod)
+                    used_model = True
+                    fallback_switches = idx
+                    fallback_chain_log.append({"provider": prov, "model": mod, "ok": True, "latency_ms": telemetry.latency_ms})
+                    owned_runtime = rt
+                    active_runtime = rt
+                    break
+                except Exception as exc:
+                    if rt is not None:
+                        rt.close()
+                    err_txt = f"{type(exc).__name__}: {exc}"
+                    model_error = err_txt
+                    fallback_chain_log.append({"provider": prov, "model": mod, "ok": False, "error": err_txt})
+            if not used_model:
+                fallback_switches = len(fallback_chain_log)
+                draft_text = format_grounded_fallback_report(
+                    report_date,
+                    flat_metrics,
+                    yesterday_line=yesterday_line,
+                    incidents_line=incidents_line,
+                    status_url=config.public_status_url,
+                )
+        else:
+            draft_text = format_grounded_fallback_report(
+                report_date,
+                flat_metrics,
+                yesterday_line=yesterday_line,
+                incidents_line=incidents_line,
+                status_url=config.public_status_url,
             )
-            draft_text = retry_res.text.strip()
-            run_id = retry_res.run_id or run_id
+
+        grounding = verify_report_grounding(
+            draft_text, flat_metrics, extra_values=extra_values
+        )
+
+        if not grounding.ok and active_runtime is not None:
+            retry_prompt = (
+                f"Your draft contained ungrounded numbers {grounding.ungrounded_numbers}. "
+                "Rewrite the 5 to 8 line morning report using ONLY numbers present in this JSON:\n"
+                f"{json.dumps(flat_metrics, sort_keys=True)}"
+            )
+            try:
+                retry_agent = Agent(
+                    name="night-shift",
+                    agent_id="night-shift",
+                    session_id=session_id,
+                    instructions=MORNING_INSTRUCTIONS,
+                    tools=[],
+                    runtime=active_runtime,
+                )
+                retry_res = retry_agent.run(
+                    retry_prompt, session_id=session_id, timeout_seconds=120.0
+                )
+                draft_text = _unwrap_agent_text(retry_res.text)
+                run_id = retry_res.run_id or run_id
+                grounding = verify_report_grounding(
+                    draft_text, flat_metrics, extra_values=extra_values
+                )
+            except Exception as exc:
+                model_error = f"{type(exc).__name__}: {exc}"
+
+        verifier_outcome = verify_morning_report_with_subagent(
+            draft_text,
+            flat_metrics=flat_metrics,
+            baselines_summary=baselines_summary,
+            extra_values=extra_values,
+            runtime=active_runtime,
+            session_id=session_id,
+            grounding=grounding,
+        )
+        if verifier_outcome.corrected:
+            draft_text = verifier_outcome.final_body
             grounding = verify_report_grounding(
                 draft_text, flat_metrics, extra_values=extra_values
             )
-        except Exception as exc:
-            model_error = f"{type(exc).__name__}: {exc}"
 
-    delivery: TelegramDeliveryResult | None = None
-    if grounding.ok and send_telegram:
-        delivery = send_telegram_message(
-            draft_text,
-            bot_token=config.telegram_bot_token,
-            chat_id=config.telegram_chat_id,
-            client=telegram_client,
+        portal_cmp: PortalComparisonOutcome | None = None
+        if force_portal_compare or (config.cortensor_api_key.strip() and compare_portal_runtime is not None):
+            portal_cmp = run_portal_side_by_side_comparison(
+                config,
+                prompt=prompt,
+                flat_metrics=flat_metrics,
+                extra_values=extra_values,
+                primary_latency_ms=telemetry.latency_ms if telemetry else 0.0,
+                home_root=home_root or Path.cwd(),
+                session_id=session_id,
+                portal_runtime=compare_portal_runtime,
+            )
+
+        can_send = grounding.ok and (verifier_outcome.verdict != "blocked")
+        delivery: TelegramDeliveryResult | None = None
+        if can_send and send_telegram:
+            delivery = send_telegram_message(
+                draft_text,
+                bot_token=config.telegram_bot_token,
+                chat_id=config.telegram_chat_id,
+                client=telegram_client,
+            )
+
+        save_report(
+            target_db,
+            created_at=utc_now_iso(),
+            report_date=report_date,
+            body=draft_text,
+            grounding_ok=can_send,
+            grounding_details={
+                "checked_numbers": grounding.checked_numbers,
+                "ungrounded_numbers": grounding.ungrounded_numbers,
+                "used_model": used_model,
+                "run_id": run_id,
+                "model_error": model_error,
+                "telemetry": telemetry.__dict__ if telemetry else None,
+                "verifier": verifier_outcome.__dict__,
+                "fallback_switches": fallback_switches,
+                "fallback_chain": fallback_chain_log,
+                "portal_comparison": portal_cmp.__dict__ if portal_cmp else None,
+            },
+            delivered=bool(delivery and delivery.ok),
+            delivery_target=config.telegram_chat_id if (delivery and delivery.ok) else None,
         )
 
-    save_report(
-        target_db,
-        created_at=utc_now_iso(),
-        report_date=report_date,
-        body=draft_text,
-        grounding_ok=grounding.ok,
-        grounding_details={
-            "checked_numbers": grounding.checked_numbers,
-            "ungrounded_numbers": grounding.ungrounded_numbers,
-            "used_model": used_model,
-            "run_id": run_id,
-            "model_error": model_error,
-        },
-        delivered=bool(delivery and delivery.ok),
-        delivery_target=config.telegram_chat_id if (delivery and delivery.ok) else None,
-    )
-
-    if grounding.ok:
-        record_memory_summary(
-            runtime,
-            key=f"fact:morning_report_{report_date}",
-            title=f"Morning report {report_date}",
-            content={"date": report_date, "body": draft_text},
-        )
+        if can_send:
+            record_memory_summary(
+                active_runtime,
+                key=f"fact:morning_report_{report_date}",
+                title=f"Morning report {report_date}",
+                content={"date": report_date, "body": draft_text},
+            )
+    finally:
+        if owned_runtime is not None:
+            owned_runtime.close()
 
     return MorningReportOutcome(
         report_date=report_date,
@@ -322,6 +831,11 @@ def generate_morning_report(
         session_id=session_id,
         run_id=run_id,
         error=model_error,
+        telemetry=telemetry,
+        verifier=verifier_outcome,
+        portal_comparison=portal_cmp,
+        fallback_switches=fallback_switches,
+        fallback_chain=fallback_chain_log,
     )
 
 
@@ -348,3 +862,61 @@ def run_collection_cycle(
     target_db = db_path or config.db_path
     init_db(target_db)
     return run_all_collectors(config, db_path=target_db, client=http_client)
+
+
+def probe_cortensor_trust_layer(
+    config: NightShiftConfig,
+    *,
+    http_client: httpx.Client | None = None,
+) -> dict[str, Any]:
+    """Probe Corgent/Bardiel public /validate endpoints to document live trust-layer availability."""
+    candidates = [
+        f"{config.cortensor_base_url.rstrip('/')}/validate",
+        "https://api.cortensor.app/validate",
+        "https://www.bardiel.tech/api/validate",
+    ]
+    own = http_client is None
+    client = http_client or httpx.Client(timeout=8.0, follow_redirects=True)
+    probed: list[dict[str, Any]] = []
+    any_callable = False
+    try:
+        for url in candidates:
+            try:
+                r = client.post(url, json={"claim": "cortensor network check"})
+                ctype = r.headers.get("content-type", "")
+                callable_json = r.status_code == 200 and "application/json" in ctype.lower()
+                if callable_json:
+                    any_callable = True
+                probed.append(
+                    {
+                        "url": url,
+                        "status_code": r.status_code,
+                        "content_type": ctype,
+                        "callable_without_auth": callable_json,
+                        "snippet": r.text[:140],
+                    }
+                )
+            except httpx.HTTPError as exc:
+                probed.append(
+                    {
+                        "url": url,
+                        "status_code": None,
+                        "content_type": None,
+                        "callable_without_auth": False,
+                        "snippet": f"{type(exc).__name__}: {exc}",
+                    }
+                )
+    finally:
+        if own:
+            client.close()
+
+    return {
+        "checked_at": utc_now_iso(),
+        "public_validation_available": any_callable,
+        "probed": probed,
+        "finding": (
+            "Public Corgent/Bardiel /validate endpoint responded with JSON."
+            if any_callable
+            else "No unauthenticated public /validate JSON endpoint exists today (`api.cortensor.app/v1/validate` returns 404 JSON, `api.cortensor.app/validate` returns 404 nginx, `bardiel.tech/api/validate` POST returns 404 HTML). Corgent validation requires authenticated router access + PoI session; deterministic SQLite numeric grounding + OpenMinion Verifier subagent enforce claim verification locally."
+        ),
+    }

@@ -6,17 +6,26 @@ import argparse
 import json
 from pathlib import Path
 
-from night_shift.agent import generate_morning_report, run_collection_cycle
+from openminion import APIRuntime
+
+from night_shift.agent import (
+    generate_morning_report,
+    probe_cortensor_trust_layer,
+    run_collection_cycle,
+)
 from night_shift.config import NightShiftConfig
 from night_shift.diagnostics import collect_resource_metrics, run_openminion_doctor
 from night_shift.endurance import (
     JsonlRunLogger,
     SupervisorConfig,
+    build_certification_evidence,
     replay_run_logs,
     run_fault_injection_suite,
     run_supervisor,
 )
+from night_shift.status_page import write_status_page
 from night_shift.storage import init_db
+from night_shift.watch import handle_telegram_command
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -29,6 +38,8 @@ def build_parser() -> argparse.ArgumentParser:
     rep = sub.add_parser("report", help="Generate grounded morning report")
     rep.add_argument("--no-telegram", action="store_true")
     rep.add_argument("--no-model", action="store_true")
+    rep.add_argument("--fallback-chain", action="store_true")
+    rep.add_argument("--portal-compare", action="store_true")
 
     doc = sub.add_parser("doctor", help="Run OpenMinion doctor and host resource probe")
     doc.add_argument("--check-turn", action="store_true")
@@ -42,9 +53,22 @@ def build_parser() -> argparse.ArgumentParser:
     sup.add_argument("--diag-interval", type=float, default=3600.0)
     sup.add_argument("--max-cycles", type=int, default=0)
     sup.add_argument("--check-turn", action="store_true")
+    sup.add_argument("--use-model", action="store_true")
+    sup.add_argument("--poll-watch", action="store_true")
+    sup.add_argument("--status-out", type=Path, default=None)
 
     rpl = sub.add_parser("replay", help="Re-derive run summary from runs/<date>/events.jsonl")
     rpl.add_argument("run_dir", type=Path)
+
+    st = sub.add_parser("status-page", help="Render static public status page (docs/status/)")
+    st.add_argument("--out", type=Path, default=Path("docs/status"))
+
+    wt = sub.add_parser("watch", help="Run a /watch, /unwatch, or /status node command locally")
+    wt.add_argument("--chat-id", default="local-operator")
+    wt.add_argument("text", nargs="+")
+
+    sub.add_parser("trust-probe", help="Check public Corgent/Bardiel validation endpoints")
+    sub.add_parser("cert-report", help="Render 7-day OpenMinion certification evidence summary")
 
     return parser
 
@@ -61,13 +85,34 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if all(r.ok for r in res) else 1
 
     if args.command == "report":
-        outcome = generate_morning_report(
-            cfg,
-            runtime=None,
-            send_telegram=not args.no_telegram,
-            allow_fallback_on_provider_error=True,
-        )
-        print(json.dumps({"report_date": outcome.report_date, "grounding_ok": outcome.grounding.ok, "body": outcome.body}, indent=2))
+        runtime = None
+        use_chain = args.fallback_chain and not args.no_model
+        if not args.no_model and not use_chain:
+            cfg_path = cfg.write_openminion_config(home_root=root)
+            runtime = APIRuntime.from_config_path(str(cfg_path), home_root=root)
+        try:
+            outcome = generate_morning_report(
+                cfg,
+                runtime=runtime,
+                send_telegram=not args.no_telegram,
+                allow_fallback_on_provider_error=True,
+                home_root=root,
+                use_fallback_chain=use_chain,
+                force_portal_compare=args.portal_compare,
+            )
+        finally:
+            if runtime is not None:
+                runtime.close()
+        payload = {
+            "report_date": outcome.report_date,
+            "grounding_ok": outcome.grounding.ok,
+            "used_model": outcome.used_model,
+            "verifier": outcome.verifier.__dict__ if outcome.verifier else None,
+            "telemetry": outcome.telemetry.__dict__ if outcome.telemetry else None,
+            "fallback_switches": outcome.fallback_switches,
+            "body": outcome.body,
+        }
+        print(json.dumps(payload, indent=2))
         return 0 if outcome.grounding.ok else 1
 
     if args.command == "doctor":
@@ -77,7 +122,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "fault-inject":
-        logger = JsonlRunLogger(cfg.runs_dir, run_date=args.date)
+        logger = JsonlRunLogger(cfg.runs_dir, run_date=args.date, auto_rotate=False)
         outcomes = run_fault_injection_suite(cfg, run_dir=logger.run_dir, db_path=cfg.db_path)
         print(json.dumps(outcomes, indent=2))
         return 0 if all(o["recovered"] for o in outcomes) else 1
@@ -89,6 +134,9 @@ def main(argv: list[str] | None = None) -> int:
             diag_interval_seconds=args.diag_interval,
             max_cycles=args.max_cycles,
             check_turn=args.check_turn,
+            use_model_for_reports=args.use_model,
+            poll_watch_commands=args.poll_watch,
+            status_page_out_dir=(root / args.status_out if args.status_out else None),
         )
         summary = run_supervisor(cfg, sup_cfg=sup_cfg, home_root=root)
         print(json.dumps(summary, indent=2))
@@ -97,6 +145,27 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "replay":
         summary = replay_run_logs(args.run_dir, db_path=cfg.db_path)
         print(json.dumps(summary, indent=2))
+        return 0
+
+    if args.command == "status-page":
+        out_dir = args.out if args.out.is_absolute() else (root / args.out)
+        data = write_status_page(db_path=cfg.db_path, runs_dir=cfg.runs_dir, out_dir=out_dir)
+        print(json.dumps({"ok": True, "out": str(out_dir), "uptime_pct": data["uptime_pct"]}, indent=2))
+        return 0
+
+    if args.command == "watch":
+        reply = handle_telegram_command(" ".join(args.text), chat_id=args.chat_id, config=cfg)
+        print(reply)
+        return 0
+
+    if args.command == "trust-probe":
+        finding = probe_cortensor_trust_layer(cfg)
+        print(json.dumps(finding, indent=2))
+        return 0
+
+    if args.command == "cert-report":
+        cert = build_certification_evidence(runs_dir=cfg.runs_dir, db_path=cfg.db_path)
+        print(json.dumps(cert, indent=2))
         return 0
 
     return 1
