@@ -13,7 +13,7 @@ Upgraded `openminion` from `0.1.24` to `0.1.25` on `2026-12-03` and re-ran the f
 
 1. **New CLI surfaces (`schedule`, `autonomy --unattended`, `memory blocks`)**: `0.1.25` adds `openminion schedule create` (`--every-ms` / `--cron` / `--tz`) and `openminion autonomy start --unattended`. Probing `APIRuntime.scheduler_readiness()` in `single-process` mode still returns `{"state": "unreachable", "hosted_by": "daemon", "reason": "daemon_unreachable"}`, so `night-shift supervise` remains the lightweight daemonless process loop for Windows and `1 GB` Linux VMs while reporting native `scheduler_readiness`.
 2. **Memory continuity (`RuntimeMemoryAssembly`)**: `MemoryService.list()` and `upsert_record()` work cleanly in-process without the daemon; Night Shift now queries prior `fact:morning_report_*` records via `read_previous_memory_summary()` alongside deterministic SQLite day-over-day deltas.
-3. **`openminion doctor --json` check matrix expanded (`27 -> 28` checks)**: In `single-process` mode, warnings tightened from `ok=19, warn=6, fail=2` (`0.1.24`) to `ok=23, warn=3, fail=2` (`0.1.25`). However, `supervision.daemon.primary` and `supervision.cron_scheduler.primary` still exit `1` in `single-process` mode, and bootstrap `INFO` log lines still precede the JSON payload.
+3. **`openminion doctor --json` is clean in `single-process` mode on `0.1.25`**: `0.1.24` reported `ok=19, warn=6, fail=2` (the two daemon supervision checks failed without a running daemon). On `0.1.25` the same `single-process` config returns exit `0` with `ok=22–23, warn=3, fail=0` (re-checked 3 Dec on Windows, and logged every hour on the Linux VM as `hourly_health.doctor_counts`). Bootstrap `INFO` logs go to stderr; stdout carries only the JSON (see upstream #882).
 4. **Backward compatibility**: All existing `Agent`, `APIRuntime`, `@tool`, `Handoff`, and `approval_callback` contracts passed without code changes.
 
 ## 0.1.25 Operations Lifecycle Field Report
@@ -26,7 +26,7 @@ Tested all four operational audit/continuity features directly against installed
 - **Observed output (abbreviated verbatim)**: `exit 0`, `"ok": true, "session_id": "morning-2026-12-03", "event_count": 11, "shown_count": 11` with chronological entries for `thread.decision`, `session.context.budget`, `memory.context.built`, `knowledge_graph.query.*`, `message.inbound`, `turn.outcome`, `memory.capture.result`, `policy_confirmation_prompt` (`kind: "approval"`, `status: "pending"`), and `run.completed`.
 - **What worked**: Clean structured timeline in both CLI JSON and in-process `build_timeline` / `timeline_payload`, powering `"What the agent did last night"` on the public status page.
 - **What broke / quirk**:
-  1. Direct CLI invocation prints `INFO` module bootstrap lines on stdout/stderr before JSON when run without silencing, requiring `_extract_json_from_cli_output`.
+  1. Bootstrap `INFO` lines are written to stderr (stdout is clean JSON on `0.1.25`); Night Shift still parses defensively (`_extract_json_from_cli_output`) because the CLI is invoked with combined output in some wrappers.
   2. Real runtime turns emit `"run.completed"` + `"turn.outcome"` + `"policy_confirmation_prompt"` (`kind: "approval"`) rather than `"turn.completed"` alone, so timeline excerpt extractors must inspect `kind == "approval"` and `run.completed`.
 
 ### 2. Durable Approval History (`append_approval_event` & `list_pending_approvals`)
@@ -43,8 +43,8 @@ Tested all four operational audit/continuity features directly against installed
   - `memctl --home-root <root> consolidate --session-id probe-session-1 --agent-id night-shift --target-scope agent:night-shift --force --json` -> `exit 1`: `{"applied": false, "reason_code": "NO_RECENT_ROLLOUT", "eligibility_reason_code": "NO_RECENT_ROLLOUT", ..., "target_scope": "agent:night-shift", "manual_marker": "in-memory", "maintenance_path": "unchanged"}`
 - **What worked**: Clean JSON telemetry from `stats --json` and `consolidate --json` plus exact `.openminion/memory/memory.db` byte accounting before and after each daily cycle.
 - **What broke / quirk**:
-  1. `memctl --home-root <root> consolidate` calls `load_cli_config()` without forwarding `--home-root`, so without `OPENROUTER_API_KEY` exported in env it exits `2` (`Error: consolidation model unavailable: OpenRouter provider selected but API key is missing`) even when the workspace `.openminion/agents.json` configures the key/provider AND even when there are zero candidates.
-  2. `memctl consolidate` exits `1` on `NO_RECENT_ROLLOUT` (idle day with no proposed rollout candidates) rather than exiting `0` with a no-op JSON status, and `--target-scope` rejects anything other than exact `agent:<agent_id>` (`exit 2`).
+  1. `--home-root` is honoured (the configured model is resolved from the workspace config). But `consolidate` builds the LLM handle *before* checking eligibility, so when the provider key lives only in the environment and is not exported (cron, systemd without `EnvironmentFile`), it exits `2` (`consolidation model unavailable: … API key is missing`) even when there is nothing to consolidate.
+  2. By design (`consolidation_cli.py`: exit `0` only for `OK` / `ALREADY_CONSOLIDATED`), an idle day returns exit `1` with `reason_code: NO_RECENT_ROLLOUT`. Wrappers must read the JSON, not the exit code; Night Shift records `NO_RECENT_ROLLOUT` as a no-op. `--target-scope` accepts only `agent:<agent_id>` (exit `2` otherwise).
 
 ### 4. Kill-Switch Audit (`RuntimeManager.kill_switch` & `ControlPlaneAuditLog`)
 - **Command run**: `night-shift fault-inject --date 2026-12-03-faults`
@@ -72,10 +72,13 @@ Tested all four operational audit/continuity features directly against installed
 
 ## Bugs Found
 
-Each item below lists what we saw; issues are filed upstream after a duplicate check, and links are added here once filed:
+Every item was re-checked on `openminion==0.1.25` on 3 Dec 2026 against the current upstream code before listing. Upstream links are added once filed.
 
-1. **`supervision.daemon.primary` & `supervision.cron_scheduler.primary` fail out of the box (`stale_heartbeat_failed`)**: Running `openminion doctor --json` on a freshly initialized project reports `returncode=1` (`fail: 2, ok: 19, warn: 6`) when external daemon processes are not launched manually.
-2. **Default `openminion run` session ownership mismatch**: Invoking `openminion run` without `--session` failed with `Session 'cli-run' belongs to target 'api-user', not 'cli-user'`. Passing explicit per-command session IDs avoids the collision.
-3. **`--demo` flag did not override configured provider**: Running `openminion --demo run ...` still routed requests to the configured `ollama` provider instead of switching cleanly to demo mode.
-4. **`openminion doctor --json` pollutes stdout before JSON**: Informational log lines (`INFO ...`) are printed ahead of the `{...}` JSON payload on stdout, requiring parsers to locate the opening brace rather than passing stdout straight to `json.loads()`.
-5. **High context & multi-call overhead on short prompts**: Simple `Agent.run` turns expand into `3–4` internal requests (`freshness_classify`, `entry`, `reflect`) totaling `4,048–5,859` input tokens even when `--no-context` is passed.
+1. **`--demo` is ignored by `openminion run`**: the global flag is documented as "Use the built-in demo provider without external credentials", but only the interactive onboarding route reads it (`cli/commands/interactive.py`). `openminion --demo run "Reply with OK"` with an existing config still calls the configured provider (verified with `ollama` pointed at a closed port: `PROVIDER_ERROR … ollama request failed`, exit `2`).
+2. **`memctl consolidate` needs a working model even when there is nothing to do**: the LLM handle is built before the eligibility check, so an idle store fails with exit `2` when the provider key is not in the process environment (see section 3 above).
+
+## Behaviours We Had To Design Around (not bugs)
+
+- **Session ownership is per channel/target**: a session id first used through the Python API (`target=api-user`) cannot be reused by `openminion run` (`target=cli-user`) or by a session pre-created with another channel. Night Shift uses one session id per workflow (`report-<date>`, `incident-<id>`).
+- **`list_pending_approvals` is per session**: it requires `session_id`; listing all pending approvals means iterating `runtime.sessions.list_sessions()` (records expose `.id`).
+- **High context and multi-call overhead on short prompts**: a trivial `Agent.run` turn makes `3–4` internal calls (`freshness_classify`, `entry`, `reflect`) and `4,048–5,859` input tokens, even with `--no-context`. Night Shift therefore keeps routine collection in plain Python and reserves agent turns for digests and incidents.
