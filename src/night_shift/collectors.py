@@ -11,6 +11,7 @@ import httpx
 
 from night_shift.config import NightShiftConfig
 from night_shift.storage import record_snapshot, utc_now_iso
+from night_shift.observability import capture_handled
 
 
 @dataclass(frozen=True)
@@ -38,9 +39,11 @@ def _fetch_json(
         try:
             data = response.json()
         except ValueError as exc:
+            capture_handled(exc, "collectors.py:40")
             return response.status_code, latency_ms, None, f"malformed_json: {exc}"
         return response.status_code, latency_ms, data, None
     except httpx.HTTPError as exc:
+        capture_handled(exc, "collectors.py:43")
         latency_ms = (time.perf_counter() - t0) * 1000.0
         return None, latency_ms, None, f"network_error: {type(exc).__name__}: {exc}"
 
@@ -199,6 +202,7 @@ def _run_single(
     try:
         metrics = parser(data)
     except (ValueError, TypeError, KeyError) as exc:
+        capture_handled(exc, "collectors.py:201")
         err_msg = f"parse_error: {exc}"
         record_snapshot(
             db_path,

@@ -44,6 +44,7 @@ from night_shift.storage import (
 )
 from night_shift.observability import report_event
 from night_shift.watch import run_watch_tick
+from night_shift.observability import capture_handled
 
 
 class JsonlRunLogger:
@@ -111,7 +112,8 @@ def load_supervisor_state(runs_dir: Path) -> dict[str, Any]:
     try:
         data = json.loads(state_path.read_text(encoding="utf-8"))
         return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
+    except (OSError, ValueError) as exc:
+        capture_handled(exc, "endurance.py:114")
         return {}
 
 
@@ -838,6 +840,7 @@ def run_supervisor(
                 last_diag_mono = cycle_start
 
         except Exception as exc:
+            capture_handled(exc, "endurance.py:840")
             consecutive_failures += 1
             collect_all_ok = False
             logger.log(

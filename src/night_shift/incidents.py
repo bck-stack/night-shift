@@ -32,6 +32,7 @@ from night_shift.storage import (
     utc_now_iso,
 )
 from night_shift.telegram import TelegramDeliveryResult, send_telegram_message
+from night_shift.observability import capture_handled
 
 
 ApprovalCallback = Callable[[str, dict[str, Any], str], bool | Awaitable[bool]]
@@ -395,6 +396,7 @@ def request_incident_publication_approval(
                 timeout_seconds=60.0,
             )
         except Exception as exc:
+            capture_handled(exc, "incidents.py:397")
             update_incident_status(
                 target_db,
                 incident_id,
@@ -420,6 +422,7 @@ def request_incident_publication_approval(
                 )
                 approved = bool(decision)
             except Exception as exc:
+                capture_handled(exc, "incidents.py:422")
                 update_incident_status(
                     target_db,
                     incident_id,

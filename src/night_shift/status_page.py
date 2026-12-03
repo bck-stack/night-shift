@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from night_shift.observability import capture_handled
 from night_shift.storage import (
     connect_db,
     get_latest_session_timeline,
@@ -36,7 +37,8 @@ def _read_json_if_exists(path: Path) -> dict[str, Any]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
+    except (OSError, ValueError) as exc:
+        capture_handled(exc, "status_page.py:39")
         return {}
 
 
@@ -89,7 +91,8 @@ def collect_status_data(
                     continue
                 try:
                     ev = json.loads(raw_line)
-                except ValueError:
+                except ValueError as exc:
+                    capture_handled(exc, "status_page.py:92")
                     continue
                 et = ev.get("event_type")
                 if et == "collect":
@@ -168,7 +171,8 @@ def collect_status_data(
             dur = list_durable_approvals(cfg, home_root=inferred_home)
             durable_pending = list(dur.get("pending") or [])
             durable_events = list(dur.get("events") or [])
-        except Exception:
+        except Exception as exc:
+            capture_handled(exc, "status_page.py:171")
             durable_pending = []
             durable_events = []
 

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx
+from night_shift.observability import capture_handled
 
 
 @dataclass(frozen=True)
@@ -72,6 +73,7 @@ def send_telegram_message(
             error=None,
         )
     except (httpx.HTTPError, ValueError) as exc:
+        capture_handled(exc, "telegram.py:74")
         return TelegramDeliveryResult(
             ok=False,
             status="network_error",
@@ -132,7 +134,8 @@ def fetch_telegram_updates(
             return []
         result = data.get("result")
         return result if isinstance(result, list) else []
-    except (httpx.HTTPError, ValueError):
+    except (httpx.HTTPError, ValueError) as exc:
+        capture_handled(exc, "telegram.py:135")
         return []
     finally:
         if own_client:

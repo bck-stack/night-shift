@@ -107,3 +107,13 @@ def report_event(event_type: str, payload: dict[str, Any]) -> bool:
         scope.fingerprint = ["night-shift", event_type, source, str(payload.get("error") or payload.get("reason_code") or "")]
         sentry_sdk.capture_message(message[:300], level=level)
     return True
+
+
+def capture_handled(exc: BaseException, where: str) -> None:
+    """Report an exception that the code caught and handled (fallback paths). No-op without a DSN."""
+    if not _ENABLED or sentry_sdk is None:
+        return
+    with sentry_sdk.new_scope() as scope:
+        scope.set_tag("caught_at", where)
+        scope.set_level("warning")
+        sentry_sdk.capture_exception(exc)

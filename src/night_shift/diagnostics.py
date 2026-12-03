@@ -15,6 +15,7 @@ import psutil
 
 from night_shift.config import NightShiftConfig
 from night_shift.storage import init_db, save_diagnostic, utc_now_iso
+from night_shift.observability import capture_handled
 
 
 def _dir_size_bytes(path: Path) -> int:
@@ -25,7 +26,8 @@ def _dir_size_bytes(path: Path) -> int:
         if item.is_file():
             try:
                 total += item.stat().st_size
-            except OSError:
+            except OSError as exc:
+                capture_handled(exc, "diagnostics.py:28")
                 continue
     return total
 
@@ -67,7 +69,8 @@ def _extract_json_from_cli_output(raw: str) -> dict[str, Any] | None:
             parsed = json.loads(candidate)
             if isinstance(parsed, dict):
                 return parsed
-        except json.JSONDecodeError:
+        except json.JSONDecodeError as exc:
+            capture_handled(exc, "diagnostics.py:70")
             pass
         idx = raw.find("{", idx + 1)
     return None
@@ -140,7 +143,8 @@ def run_openminion_doctor(
             "failed_ids": failed_ids,
             "raw_parsed": parsed is not None,
         }
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as exc:
+        capture_handled(exc, "diagnostics.py:143")
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         result = {
             "recorded_at": utc_now_iso(),

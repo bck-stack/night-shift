@@ -6,6 +6,7 @@ import math
 import re
 from dataclasses import dataclass
 from typing import Iterable
+from night_shift.observability import capture_handled
 
 
 _DATE_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
@@ -89,7 +90,8 @@ def verify_report_grounding(
         cleaned = token.rstrip("%").replace(",", "")
         try:
             value = float(cleaned)
-        except ValueError:
+        except ValueError as exc:
+            capture_handled(exc, "grounding.py:92")
             continue
         checked.append(token)
         # Allow both signed and unsigned representation if delta/negative appears

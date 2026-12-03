@@ -28,6 +28,7 @@ from night_shift.storage import (
     utc_now_iso,
 )
 from night_shift.telegram import TelegramDeliveryResult, send_telegram_message
+from night_shift.observability import capture_handled
 
 
 MORNING_INSTRUCTIONS = (
@@ -56,7 +57,8 @@ def _unwrap_agent_text(raw: str) -> str:
             ans = obj.get("response", {}).get("answer") if isinstance(obj, dict) else None
             if isinstance(ans, str) and ans.strip():
                 return ans.strip()
-        except ValueError:
+        except ValueError as exc:
+            capture_handled(exc, "agent.py:59")
             pass
     return txt
 
@@ -308,7 +310,8 @@ def record_memory_summary(
                 content=content,
             )
             return True
-    except Exception:
+    except Exception as exc:
+        capture_handled(exc, "agent.py:311")
         return False
     return False
 
@@ -332,7 +335,8 @@ def read_previous_memory_summary(
                 rec_title = getattr(rec, "title", None) or (rec.get("title") if isinstance(rec, dict) else "")
                 if str(rec_key).startswith("fact:morning_report_") or query in str(rec_title).lower():
                     return str(rec_title or rec_key)
-    except Exception:
+    except Exception as exc:
+        capture_handled(exc, "agent.py:335")
         return None
     return None
 
@@ -445,6 +449,7 @@ def verify_morning_report_with_subagent(
         toks = int(stats.get("total_tokens") or 0) if isinstance(stats, dict) else 0
         calls = int(stats.get("llm_calls_count") or 1) if isinstance(stats, dict) else 1
     except Exception as exc:
+        capture_handled(exc, "agent.py:447")
         return VerifierOutcome(
             ran=True,
             verdict="error",
@@ -561,6 +566,7 @@ def run_portal_side_by_side_comparison(
             portal_tokens=tel.tokens,
         )
     except Exception as exc:
+        capture_handled(exc, "agent.py:563")
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         return PortalComparisonOutcome(
             enabled=True,
@@ -673,6 +679,7 @@ def generate_morning_report(
                 used_model = True
                 fallback_chain_log.append({"provider": config.provider, "model": mod, "ok": True, "latency_ms": telemetry.latency_ms})
             except Exception as exc:
+                capture_handled(exc, "agent.py:675")
                 model_error = f"{type(exc).__name__}: {exc}"
                 fallback_chain_log.append({"provider": config.provider, "model": mod, "ok": False, "error": model_error})
                 if not allow_fallback_on_provider_error:
@@ -700,6 +707,7 @@ def generate_morning_report(
                     active_runtime = rt
                     break
                 except Exception as exc:
+                    capture_handled(exc, "agent.py:702")
                     if rt is not None:
                         rt.close()
                     err_txt = f"{type(exc).__name__}: {exc}"
@@ -751,6 +759,7 @@ def generate_morning_report(
                     draft_text, flat_metrics, extra_values=extra_values
                 )
             except Exception as exc:
+                capture_handled(exc, "agent.py:753")
                 model_error = f"{type(exc).__name__}: {exc}"
 
         verifier_outcome = verify_morning_report_with_subagent(
@@ -913,6 +922,7 @@ def probe_cortensor_trust_layer(
                     }
                 )
             except httpx.HTTPError as exc:
+                capture_handled(exc, "agent.py:915")
                 probed.append(
                     {
                         "url": url,

@@ -6,6 +6,7 @@ import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from night_shift.observability import capture_handled
 
 
 def load_dotenv(path: Path | None = None) -> None:
@@ -66,7 +67,8 @@ class NightShiftConfig:
         interval_raw = os.environ.get("PORTAL_COMPARE_INTERVAL", "4").strip()
         try:
             compare_interval = max(1, int(interval_raw))
-        except ValueError:
+        except ValueError as exc:
+            capture_handled(exc, "config.py:69")
             compare_interval = 4
         return cls(
             provider=provider,
