@@ -85,6 +85,16 @@ The first unattended 09:00 UTC report on the Linux VM was delivered to Telegram,
 2. **A verifier reply without a verdict was counted as approval**: the subagent answered `"I could not safely update the task conditions. Please restate the current task…"` and the fallback branch recorded `verdict: "approved"`. Such replies are now `verdict: "unparsed"` (reported to Sentry as a warning).
 3. **The model draft drifted from the report layout** (raw labels such as `Average Block Time: 6784ms`, no title or bullets). Model text is now sent only when the verifier explicitly approved or corrected it, every number is grounded, and the fixed layout check passes; otherwise the deterministic report built from the same stored numbers is sent, and `template_used_because` records why.
 
+### Found in a full code read the same evening (3 Dec 2026)
+
+None of these had happened on the VM yet (no incidents had been drafted), but each would have hit the 7-day run; all are fixed with tests:
+
+4. **A blocked draft meant no report at all.** When the verifier answered `BLOCKED`, the model draft was correctly replaced by the deterministic report, but the send check still looked at the verdict, so nothing reached Telegram that morning. The verdict now gates only model-written text.
+5. **The verifier prompt hid only two hard-coded dates.** Dates in the draft are now masked with the same pattern the grounding check uses, so the verifier never judges the title's digits.
+6. **An incident day could block the morning report.** The incident line quoted the incident summary (for example a block-time threshold), whose numbers were not in the grounding allow-list, so even the deterministic report would have failed grounding on exactly the day it mattered. The line now counts incidents from the last 24 hours (they leave the approval queue after an hour, so "open" incidents were almost never counted) and the summary's own figures, which Night Shift computed from stored values, are added to the allow-list.
+7. **A lasting anomaly would draft an incident every 15 minutes.** The supervisor now skips a metric that already has an incident from the last 6 hours.
+8. **`/watch` would re-alert every tick for a stale node.** Alerts were de-duplicated by their full text, and the stale alert's text includes the minutes since the last report, so it changed every cycle. Alerts are now compared by kind.
+
 ## Behaviours We Had To Design Around (not bugs)
 
 - **Session ownership is per channel/target**: a session id first used through the Python API (`target=api-user`) cannot be reused by `openminion run` (`target=cli-user`) or by a session pre-created with another channel. Night Shift uses one session id per workflow (`report-<date>`, `incident-<id>`).
