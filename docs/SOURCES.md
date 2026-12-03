@@ -61,11 +61,12 @@ Discovered in `https://dashboard.cortensor.network/static/js/main.442a535d.js`. 
 }
 ```
 
-- Additional discovered dashboard endpoints (recorded in `fixtures/` for reference):
+- Additional discovered dashboard endpoints (recorded in `fixtures/` for reference and used by `/watch`):
+  - `GET https://db-be-mainnet1.cortensor.network/leaderboard` — HTTP 200 (`39,476` bytes verified live on `2026-12-03`). Returns miner/node rows (`node_id`, `miner`, `ping_counter`, `last_active`, `precommitCounter`, `commitCounter`), joined with `/all-node-version-summary` (`nodes.<address>.{nodeId, latestVersion, lastReportTime}`) to power per-node `/watch` and `/status` alerts.
+  - `GET https://db-be-mainnet1.cortensor.network/stats/node/{address}` — legacy devnet5 per-node endpoint tested live on `2026-12-03` (`0x90cc704E943d5f80e0375357B77cfdf9dE27515b`): returns **HTTP 404** on `db-be-mainnet1`. Public per-node directory lookups therefore join `/all-node-version-summary` + `/leaderboard`.
   - `GET https://db-be-mainnet1.cortensor.network/network-stats` (full historical points/counters timeseries)
   - `GET https://db-be-mainnet1.cortensor.network/session-count`
   - `GET https://db-be-mainnet1.cortensor.network/session-tasks-count`
-  - `GET https://db-be-mainnet1.cortensor.network/leaderboard`
 
 ## 3. Cortensor Portal Gateway (`api.cortensor.app`)
 

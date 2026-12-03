@@ -1,7 +1,10 @@
 # Status: Cortensor Night Shift
 
-- **Current Phase**: Ready for 7-day endurance soak (all build stages complete locally)
-- **Test Suite**: `pytest -v` (`11 passed`)
-- **Live Collector Verification**: `60/60` collections OK (`0` failures, `p50 = 683.65 ms`, peak RSS `144.91 MB`)
-- **Fault Injection Drills**: `6/6` recovered (`model_endpoint_outage`, `network_drop`, `mid_turn_restart`, `disk_warning`, `malformed_upstream_json`, `expired_approval`)
-- **Pending Environment Secrets for Production Ops**: `CORTENSOR_API_KEY`, `OPENROUTER_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`
+**Updated:** 2026-12-03
+
+## Current Status
+- PyClaw (`openminion==0.1.25`) autonomous monitor, reporter, verifier subagent, and node-watch bot ready for 7-day Debian 12 `e2-micro` endurance run
+- Automated test suite: `pytest -v` (125 unit/integration tests covering collectors, grounding, anomalies, approvals, supervisor recovery, verifier subagent, fallback chain, `/watch`, and static status page)
+- Real OpenRouter 20-turn benchmark, grounded morning report, fault-injection drills (`6/6`), and ~37-minute sample soak (`61` events) archived under `runs/sample-soak/` and `runs/openrouter-20-turns/`
+- Systemd unit (`deploy/night-shift.service`, `MemoryMax=700M`) and idempotent setup (`deploy/setup-vm.sh`) ready for host launch
+- Portal inference: code & side-by-side comparison ready behind `CORTENSOR_API_KEY` (pending API key provisioning)

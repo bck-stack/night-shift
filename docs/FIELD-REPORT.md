@@ -1,10 +1,20 @@
 # Cortensor Night Shift — OpenMinion Field Report
 
-- **OpenMinion version tested**: `0.1.24` (`uv venv --python 3.12`, CPython `3.12.13`, Windows 11)
+- **OpenMinion version tested**: `0.1.24` (initial baseline) -> upgraded to `0.1.25` (`uv venv --python 3.12`, CPython `3.12.13`, Windows 11)
 - **Endurance baseline logged**:
   - Fault-injection suite (`runs/2026-12-02-faults`): `6/6` failure drills recovered (`0` unhandled crashes)
-  - Live soak run (`runs/2026-12-02`, ~42 min active soak): `60/60` collector runs OK (`0` failures, `p50 = 683.65 ms`, `p95 = 977.16 ms`), `3` hourly health snapshots, `1` grounded morning digest (`drifts: []`), peak RSS `144.91 MB`, SQLite DB `2.12 MB` (`~2.64 MB` after subsequent collection), restarts `0`
-  - *7-day continuous run section*: scheduled for always-on host on 10 Dec; will be appended after log replay.
+  - Bounded sample soak (`runs/sample-soak`, `61` events, `~37 min` active 5-minute collection cycles on `2026-12-02` plus later staged verifier test): `53/53` collector runs OK (`0` failures, `p50 = 684.09 ms`, `p95 = 964.53 ms`), `3` hourly health snapshots, `1` grounded morning digest (`drifts: []`), peak RSS `144.91 MB`, SQLite DB `2.12 MB`, restarts `0`. (Full 60-cycle soak in `runs/2026-12-02`: `60/60` OK, `p50 = 683.65 ms`, `p95 = 977.16 ms`.)
+  - OpenRouter 20-turn benchmark: `20/20` grounded turns via `OPENROUTER_MODEL` (Gemini 2.5 Flash-Lite), `155,377` total tokens, `60` internal LLM calls (`3` per turn), `avg_latency_ms = 3684.62`, `p95_latency_ms = 4913.2`.
+  - *7-day continuous run section*: scheduled for always-on Linux VM (`e2-micro`, `MemoryMax=700M`); measured in OpenMinion's long-horizon certification shape (`night-shift cert-report`) and appended once the multi-day log completes.
+
+## 0.1.24 -> 0.1.25 Differences We Observed
+
+Upgraded `openminion` from `0.1.24` to `0.1.25` on `2026-12-03` and re-ran the full test suite (`125` tests) and CLI probes:
+
+1. **New CLI surfaces (`schedule`, `autonomy --unattended`, `memory blocks`)**: `0.1.25` adds `openminion schedule create` (`--every-ms` / `--cron` / `--tz`) and `openminion autonomy start --unattended`. Probing `APIRuntime.scheduler_readiness()` in `single-process` mode still returns `{"state": "unreachable", "hosted_by": "daemon", "reason": "daemon_unreachable"}`, so `night-shift supervise` remains the lightweight daemonless process loop for Windows and `1 GB` Linux VMs while reporting native `scheduler_readiness`.
+2. **Memory continuity (`RuntimeMemoryAssembly`)**: `MemoryService.list()` and `upsert_record()` work cleanly in-process without the daemon; Night Shift now queries prior `fact:morning_report_*` records via `read_previous_memory_summary()` alongside deterministic SQLite day-over-day deltas.
+3. **`openminion doctor --json` check matrix expanded (`27 -> 28` checks)**: In `single-process` mode, warnings tightened from `ok=19, warn=6, fail=2` (`0.1.24`) to `ok=23, warn=3, fail=2` (`0.1.25`). However, `supervision.daemon.primary` and `supervision.cron_scheduler.primary` still exit `1` in `single-process` mode, and bootstrap `INFO` log lines still precede the JSON payload.
+4. **Backward compatibility**: All existing `Agent`, `APIRuntime`, `@tool`, `Handoff`, and `approval_callback` contracts passed without code changes.
 
 ## Building Blocks Tested
 
