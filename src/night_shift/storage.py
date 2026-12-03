@@ -77,6 +77,36 @@ CREATE TABLE IF NOT EXISTS node_watches (
     last_state_json TEXT,
     PRIMARY KEY (chat_id, address)
 );
+
+CREATE TABLE IF NOT EXISTS session_timelines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    captured_at TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    workflow TEXT NOT NULL,
+    reference_id TEXT,
+    turn_closure TEXT NOT NULL,
+    event_count INTEGER NOT NULL,
+    excerpt_json TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_session_timelines_workflow_time
+    ON session_timelines(workflow, captured_at);
+
+CREATE TABLE IF NOT EXISTS memory_consolidations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    recorded_at TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    target_scope TEXT NOT NULL,
+    ok INTEGER NOT NULL,
+    applied INTEGER NOT NULL,
+    reason_code TEXT NOT NULL,
+    memory_bytes_before INTEGER NOT NULL,
+    memory_bytes_after INTEGER NOT NULL,
+    records_before INTEGER NOT NULL,
+    records_after INTEGER NOT NULL,
+    raw_json TEXT NOT NULL
+);
 """
 
 
@@ -473,3 +503,145 @@ def update_node_watch_state(
             (json.dumps(state, ensure_ascii=True), chat_id, clean_addr),
         )
         conn.commit()
+
+
+def save_session_timeline(
+    db_path: Path,
+    *,
+    captured_at: str,
+    session_id: str,
+    workflow: str,
+    reference_id: str | None = None,
+    turn_closure: str,
+    event_count: int,
+    excerpt: dict[str, Any],
+) -> int:
+    """Persist a compact OpenMinion session timeline excerpt."""
+    with connect_db(db_path) as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO session_timelines (
+                captured_at, session_id, workflow, reference_id, turn_closure, event_count, excerpt_json
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                captured_at,
+                session_id,
+                workflow,
+                reference_id,
+                turn_closure,
+                int(event_count),
+                json.dumps(excerpt, ensure_ascii=True),
+            ),
+        )
+        conn.commit()
+        return int(cur.lastrowid)
+
+
+def _decode_timeline_row(row: sqlite3.Row) -> dict[str, Any]:
+    item = dict(row)
+    raw = item.get("excerpt_json")
+    item["excerpt"] = json.loads(raw) if raw else {}
+    return item
+
+
+def get_latest_session_timeline(
+    db_path: Path, *, workflow: str | None = None
+) -> dict[str, Any] | None:
+    """Return the most recently captured timeline excerpt, optionally filtered by workflow."""
+    with connect_db(db_path) as conn:
+        if workflow:
+            row = conn.execute(
+                "SELECT * FROM session_timelines WHERE workflow = ? ORDER BY id DESC LIMIT 1",
+                (workflow,),
+            ).fetchone()
+        else:
+            row = conn.execute(
+                "SELECT * FROM session_timelines ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+    return _decode_timeline_row(row) if row else None
+
+
+def list_session_timelines(
+    db_path: Path, *, limit: int = 10, workflow: str | None = None
+) -> list[dict[str, Any]]:
+    """List recent session timeline excerpts newest-first."""
+    with connect_db(db_path) as conn:
+        if workflow:
+            rows = conn.execute(
+                "SELECT * FROM session_timelines WHERE workflow = ? ORDER BY id DESC LIMIT ?",
+                (workflow, limit),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM session_timelines ORDER BY id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+    return [_decode_timeline_row(r) for r in rows]
+
+
+def save_memory_consolidation(
+    db_path: Path,
+    *,
+    recorded_at: str,
+    session_id: str,
+    agent_id: str,
+    target_scope: str,
+    ok: bool,
+    applied: bool,
+    reason_code: str,
+    memory_bytes_before: int,
+    memory_bytes_after: int,
+    records_before: int,
+    records_after: int,
+    raw_payload: dict[str, Any],
+) -> int:
+    """Record a daily OpenMinion memctl consolidate cycle and memory size delta."""
+    with connect_db(db_path) as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO memory_consolidations (
+                recorded_at, session_id, agent_id, target_scope, ok, applied, reason_code,
+                memory_bytes_before, memory_bytes_after, records_before, records_after, raw_json
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                recorded_at,
+                session_id,
+                agent_id,
+                target_scope,
+                1 if ok else 0,
+                1 if applied else 0,
+                reason_code,
+                int(memory_bytes_before),
+                int(memory_bytes_after),
+                int(records_before),
+                int(records_after),
+                json.dumps(raw_payload, ensure_ascii=True),
+            ),
+        )
+        conn.commit()
+        return int(cur.lastrowid)
+
+
+def list_memory_consolidations(
+    db_path: Path, *, limit: int = 10
+) -> list[dict[str, Any]]:
+    """Return recent memctl consolidation records newest-first."""
+    with connect_db(db_path) as conn:
+        rows = conn.execute(
+            "SELECT * FROM memory_consolidations ORDER BY id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        item = dict(row)
+        item["ok"] = bool(item["ok"])
+        item["applied"] = bool(item["applied"])
+        raw = item.get("raw_json")
+        item["raw"] = json.loads(raw) if raw else {}
+        out.append(item)
+    return out
+
