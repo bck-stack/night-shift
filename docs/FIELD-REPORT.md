@@ -97,7 +97,7 @@ None of these had happened on the VM yet (no incidents had been drafted), but ea
 
 ### Process starts on the VM (all planned)
 
-Every start is a `supervisor_start` event in `runs/<date>/events.jsonl`; systemd's unplanned restart counter (`NRestarts`) is still `0`.
+Every start is a `supervisor_start` event in `runs/<date>/events.jsonl`. The only automatic restart by systemd was the deliberate `kill -9` test; its counter (`NRestarts`) has read `0` after every deploy since.
 
 | UTC | Why |
 |---|---|
