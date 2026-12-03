@@ -122,6 +122,14 @@ def test_node_snapshot_evaluation_and_telegram_polling(tmp_path: Path) -> None:
     assert res["alerts_sent"] == 1
     assert any("Node Watch Alert" in m for m in sent_msgs)
 
+    # 15 and 30 minutes later the node is still stale; the alert text now says more minutes
+    # but it is the same problem, so nothing new is sent.
+    for later in (10100 + 900, 10100 + 1800):
+        with httpx.Client(transport=httpx.MockTransport(handler)) as c:
+            again = run_watch_tick(cfg, db_path=db_path, http_client=c, telegram_client=c, now_unix=later)
+        assert again["alerts_sent"] == 0
+    assert sum("Node Watch Alert" in m for m in sent_msgs) == 1
+
 
 def test_public_status_page_and_certification_evidence(tmp_path: Path) -> None:
     db_path = tmp_path / "night_shift.db"

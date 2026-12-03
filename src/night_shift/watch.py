@@ -25,6 +25,11 @@ _EVM_ADDR_RE = re.compile(r"^0x[a-fA-F0-9]{40}$")
 _NODE_ID_RE = re.compile(r"^[a-fA-F0-9]{64}$")
 
 
+def alert_kind(alert: str) -> str:
+    """The alert without its changing detail: 'stale (31.5m since last report)' -> 'stale'."""
+    return alert.split(" (", 1)[0].strip()
+
+
 def is_valid_node_identifier(address: str) -> bool:
     clean = address.strip()
     return bool(_EVM_ADDR_RE.match(clean) or _NODE_ID_RE.match(clean))
@@ -306,8 +311,9 @@ def run_watch_tick(
                 leaderboard_map=lb_map,
                 now_unix=now_unix,
             )
-            prev_alerts = list((w.get("last_state") or {}).get("alerts") or [])
-            new_alerts = [a for a in snap.alerts if a not in prev_alerts]
+            # Compare by kind: the stale alert's minutes change every tick and must not re-alert.
+            prev_kinds = {alert_kind(a) for a in (w.get("last_state") or {}).get("alerts") or []}
+            new_alerts = [a for a in snap.alerts if alert_kind(a) not in prev_kinds]
             if new_alerts and config.telegram_bot_token:
                 alert_msg = f"Node Watch Alert ({snap.address[:12]}..): {'; '.join(new_alerts)}"
                 res = send_telegram_message(
