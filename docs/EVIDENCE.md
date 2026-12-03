@@ -11,8 +11,10 @@ Every claim in `README.md` and `docs/FIELD-REPORT.md` maps directly to a committ
 | Real OpenRouter Gemini 2.5 Flash-Lite 20-turn execution | `scripts/run_openrouter_20_turns.py` | `runs/sample-soak/`, `scripts/run_openrouter_20_turns.py` |
 | Dual verification (SQLite numeric check + PyClaw Verifier subagent; staged ungrounded test) | `src/night_shift/grounding.py`, `src/night_shift/agent.py` | `runs/sample-soak/verifier_correction_example.json`, `tests/test_reliability_deep.py::test_verifier_subagent_corrects_and_blocks_and_portal_compares` |
 | Multi-provider fallback chain + Portal side-by-side comparison | `src/night_shift/config.py`, `src/night_shift/agent.py` | `tests/test_watch_and_matrix.py::test_config_priority_fallback_chain_and_trust_probe`, `tests/test_watch_and_matrix.py::test_fallback_chain_switches_when_primary_provider_fails` |
-| Anomaly detection + `Handoff` + TTL approval gate | `src/night_shift/incidents.py` | `tests/test_incidents.py`, `tests/test_reliability_deep.py::test_approval_gate_outcomes` |
-| 6 fault-injection drills (model outage, network drop, mid-turn restart, disk warn, malformed JSON, expired approval) | `src/night_shift/endurance.py` | `night-shift fault-inject`, `runs/sample-soak/faults_summary.json` |
+| Anomaly detection + `Handoff` + TTL approval gate + OpenMinion durable approval events | `src/night_shift/incidents.py`, `src/night_shift/openminion_ops.py` | `tests/test_incidents.py`, `tests/test_openminion_lifecycle.py::test_durable_approval_and_kill_switch_audit_survive_restart` |
+| OpenMinion session timeline excerpt (`What the agent did last night`) | `src/night_shift/openminion_ops.py`, `src/night_shift/status_page.py` | `fixtures/session_timeline_sample.json`, `openminion sessions timeline --json`, `tests/test_openminion_lifecycle.py` |
+| Daily `memctl consolidate` cycle with memory size & count deltas | `src/night_shift/openminion_ops.py`, `src/night_shift/endurance.py` | `night-shift consolidate-memory --session-id ...`, `tests/test_openminion_lifecycle.py::test_daily_memory_consolidation_and_supervisor_summary` |
+| 6 fault-injection drills (incl. `kill_switch` audit & pending approval across restart) | `src/night_shift/endurance.py` | `night-shift fault-inject`, `runs/sample-soak/faults_summary.json`, Section 3 below |
 | Sample soak archive (`61` events, `~37` min active collection, forced kill + resume) | `src/night_shift/endurance.py`, `deploy/` | `runs/sample-soak/summary.json`, `runs/sample-soak/forced_kill_resume.json`, `night-shift replay runs/sample-soak` |
 | 7-day Linux VM supervisor (`MemoryMax=700M`, daily rotation, disk pruning, backoff, heartbeat, resume) | `src/night_shift/endurance.py`, `deploy/` | `deploy/night-shift.service`, `deploy/setup-vm.sh`, `tests/test_reliability_deep.py::test_supervisor_recovers_after_simulated_network_drop` |
 | Per-node operator watch (`/watch`, `/unwatch`, `/status`) backed by live `/all-node-version-summary` + `/leaderboard` | `src/night_shift/watch.py`, `src/night_shift/storage.py` | `docs/SOURCES.md`, `tests/test_watch_and_matrix.py::test_watch_commands_rate_limit_unwatch_and_alerts` |
@@ -29,3 +31,33 @@ Every claim in `README.md` and `docs/FIELD-REPORT.md` maps directly to a committ
 | **Approval never answered or raises callback exception** | Pending incident notes carry an explicit UTC `expires_at`; past deadline `expire_stale_incidents` transitions status to `expired` with `published=false`. Exceptions inside `approval_callback` transition cleanly to `rejected`. | `tests/test_incidents.py::test_incident_expiry_blocks_publication`, `tests/test_reliability_deep.py::test_approval_gate_outcomes` |
 | **Upstream JSON schema change or corrupt body** | Collector parsers validate field types explicitly and record `malformed_json` / `parse_error` while preserving last good SQLite metrics and baselines. | `tests/test_reliability_deep.py::test_collector_parsers_reject_schema_drift`, `fault_injection` (`malformed_upstream_json`) |
 | **Process kill / network drop during supervisor soak** | Atomic `runs/heartbeat.json` and `runs/supervisor_state.json` preserve cycle counts and last report date; exponential backoff (`5s..300s`) prevents tight error spin and resumes cleanly on recovery. | `tests/test_reliability_deep.py::test_supervisor_recovers_after_simulated_network_drop`, `runs/sample-soak/forced_kill_resume.json` |
+
+## 3. Persisted Kill-Switch Audit & Pending Approval Drill (`openminion==0.1.25`)
+
+Running `night-shift fault-inject --date 2026-12-03-faults` exercises `RuntimeManager.kill_switch(grace_s=0.1)` during `mid_turn_restart` with an active `pending_approval` incident (`approval.requested` canonical event persisted to `.openminion`), tears down the runtime, boots a fresh `APIRuntime`, and verifies both the pending approval (`durable_pending_before_kill: 1`, `durable_pending_after_restart: 1`) and the persisted `ControlPlaneAuditLog` record survive:
+
+```json
+{
+  "scenario": "mid_turn_restart",
+  "recovered": true,
+  "details": {
+    "resumed_turn_id": "turn-crash-test",
+    "pending_approval_id": "inc-20261203071846-fa5287",
+    "durable_pending_before_kill": 1,
+    "durable_pending_after_restart": 1,
+    "kill_switch_audit_count": 1,
+    "kill_switch_audit": {
+      "audit_event_id": "4e642bce555d49d8865f0d4357c5d7ee",
+      "kind": "intervention_issued",
+      "actor_ref": "runtime.manager",
+      "target_ref": "runtime:manager",
+      "timestamp": "2026-12-03T07:18:47.843178+00:00",
+      "trace_id": "runtime:manager:kill",
+      "session_id": "runtime:manager",
+      "policy_ref": "kill_switch",
+      "immutable": true,
+      "aggregate": true
+    }
+  }
+}
+```

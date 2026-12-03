@@ -16,6 +16,41 @@ Upgraded `openminion` from `0.1.24` to `0.1.25` on `2026-12-03` and re-ran the f
 3. **`openminion doctor --json` check matrix expanded (`27 -> 28` checks)**: In `single-process` mode, warnings tightened from `ok=19, warn=6, fail=2` (`0.1.24`) to `ok=23, warn=3, fail=2` (`0.1.25`). However, `supervision.daemon.primary` and `supervision.cron_scheduler.primary` still exit `1` in `single-process` mode, and bootstrap `INFO` log lines still precede the JSON payload.
 4. **Backward compatibility**: All existing `Agent`, `APIRuntime`, `@tool`, `Handoff`, and `approval_callback` contracts passed without code changes.
 
+## 0.1.25 Operations Lifecycle Field Report
+
+Tested all four operational audit/continuity features directly against installed `openminion==0.1.25` (CPython `3.12.13`, Windows 11):
+
+### 1. Session Timeline (`openminion sessions timeline --json` & `build_timeline`)
+- **Command run**: `openminion --home-root <root> --config <agents.json> sessions timeline --limit 50 --json morning-2026-12-03`
+- **Version / Fixture**: `openminion==0.1.25` · [`fixtures/session_timeline_sample.json`](../fixtures/session_timeline_sample.json)
+- **Observed output (abbreviated verbatim)**: `exit 0`, `"ok": true, "session_id": "morning-2026-12-03", "event_count": 11, "shown_count": 11` with chronological entries for `thread.decision`, `session.context.budget`, `memory.context.built`, `knowledge_graph.query.*`, `message.inbound`, `turn.outcome`, `memory.capture.result`, `policy_confirmation_prompt` (`kind: "approval"`, `status: "pending"`), and `run.completed`.
+- **What worked**: Clean structured timeline in both CLI JSON and in-process `build_timeline` / `timeline_payload`, powering `"What the agent did last night"` on `docs/status/index.html`.
+- **What broke / quirk**:
+  1. Direct CLI invocation prints `INFO` module bootstrap lines on stdout/stderr before JSON when run without silencing, requiring `_extract_json_from_cli_output`.
+  2. Real runtime turns emit `"run.completed"` + `"turn.outcome"` + `"policy_confirmation_prompt"` (`kind: "approval"`) rather than `"turn.completed"` alone, so timeline excerpt extractors must inspect `kind == "approval"` and `run.completed`.
+
+### 2. Durable Approval History (`append_approval_event` & `list_pending_approvals`)
+- **API / Store**: `openminion.modules.session.approval.append_approval_event` (`phase="requested"` / `"resolved"`) + `openminion.api.queries.sessions.list_pending_approvals` + `list_approval_events`
+- **Observed output (verbatim)**: After `runtime_manager.kill_switch(grace_s=0.1)` and closing `APIRuntime`, rebooting a fresh `APIRuntime` returned `"count": 1`, `"status": "pending"`, `"expired": false`, `"live": false`, with canonical event `approval:<incident_id>:requested` preserved; resolving later appended `approval:<incident_id>:resolved` and dropped pending count to `0`.
+- **What worked**: Approval requests and resolutions persist reliably in OpenMinion's SQLite `events` store across `kill_switch` and process restart.
+- **What broke / quirk**:
+  1. Calling `list_pending_approvals(..., session_id=None)` raises `ValueError` because `session_id` is strictly required, and `rt.sessions.list_sessions()` returns `SessionRecord` objects keyed by `.id` (not `.session_id`), so callers scanning all sessions must iterate `.id` per session.
+  2. Creating session `approve-<id>` via `resolve_session(..., channel="night_shift", target=<id>)` before `Agent.run(..., session_id="approve-<id>")` triggers a session ownership error (`Session '...' belongs to target '...', not 'api-user'`) when `Agent.run` later runs with default `channel="console", target="api-user"`.
+
+### 3. Memory Consolidation (`memctl stats --json` & `memctl consolidate --json`)
+- **Commands run**:
+  - `memctl --home-root <root> stats --json` -> `exit 0`: `{"scope": null, "active_record_count": 0, "soft_deleted_count": 0, "per_type": [], "supersession_chain_count": 0, "max_chain_depth": 0, "candidate_counts": {}}` (`memory.db` size measured at `151552` bytes).
+  - `memctl --home-root <root> consolidate --session-id probe-session-1 --agent-id night-shift --target-scope agent:night-shift --force --json` -> `exit 1`: `{"applied": false, "reason_code": "NO_RECENT_ROLLOUT", "eligibility_reason_code": "NO_RECENT_ROLLOUT", ..., "target_scope": "agent:night-shift", "manual_marker": "in-memory", "maintenance_path": "unchanged"}`
+- **What worked**: Clean JSON telemetry from `stats --json` and `consolidate --json` plus exact `.openminion/memory/memory.db` byte accounting before and after each daily cycle.
+- **What broke / quirk**:
+  1. `memctl --home-root <root> consolidate` calls `load_cli_config()` without forwarding `--home-root`, so without `OPENROUTER_API_KEY` exported in env it exits `2` (`Error: consolidation model unavailable: OpenRouter provider selected but API key is missing`) even when the workspace `.openminion/agents.json` configures the key/provider AND even when there are zero candidates.
+  2. `memctl consolidate` exits `1` on `NO_RECENT_ROLLOUT` (idle day with no proposed rollout candidates) rather than exiting `0` with a no-op JSON status, and `--target-scope` rejects anything other than exact `agent:<agent_id>` (`exit 2`).
+
+### 4. Kill-Switch Audit (`RuntimeManager.kill_switch` & `ControlPlaneAuditLog`)
+- **Command run**: `night-shift fault-inject --date 2026-12-03-faults`
+- **Observed output (verbatim)**: `RuntimeManager.kill_switch(grace_s=0.1)` recorded canonical `AuditEvent(kind='intervention_issued', actor_ref='runtime.manager', target_ref='runtime:manager', trace_id='runtime:manager:kill', session_id='runtime:manager', policy_ref='kill_switch', immutable=True, aggregate=True)` (`audit_event_id: "4e642bce555d49d8865f0d4357c5d7ee"`), readable after fresh `APIRuntime` restart via `runtime.durable_audit_log.iter_records()`.
+- **What worked**: Immediate synchronous persistence into `ControlPlaneAuditLog` surviving shutdown and reboot, alongside JSONL lifecycle telemetry (`runtime.manager.kill`, `component.crashed`).
+
 ## Building Blocks Tested
 
 | Building Block | How We Used It | Worked? | Evidence Link |
