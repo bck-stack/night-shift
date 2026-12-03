@@ -1,15 +1,8 @@
-  - name: Cortensor Night Shift
-    slug: night-shift
-    path: apps/night-shift
-    category: monitoring-agents
-    status: active
-    description: >-
-      OpenMinion 0.1.25 autonomous network operations monitor collecting Cortensor Explorer,
-      Dashboard, and Portal health telemetry with numeric-grounded morning Telegram digests,
-      investigator handoffs, and human-gated incident reporting.
-    stack:
-      - python
-      - openminion
-      - sqlite
-      - telegram
-    maintainer: bck-stack
+- name: night-shift
+  category: apps
+  owner: "@bck-stack"
+  collaborators: []
+  status: active
+  created: 2026-12-02
+  version: v0.1.0
+  tags: [monitoring, telegram, openminion, pyclaw, sqlite, endurance]
