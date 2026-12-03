@@ -14,6 +14,7 @@ from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
 import httpx
+from openminion import APIRuntime
 
 from night_shift.agent import generate_morning_report, run_collection_cycle
 from night_shift.config import NightShiftConfig
@@ -25,12 +26,20 @@ from night_shift.incidents import (
     draft_incident_note,
     request_incident_publication_approval,
 )
+from night_shift.openminion_ops import (
+    list_durable_approvals,
+    read_kill_switch_audit_records,
+    record_durable_approval_requested,
+    record_durable_approval_resolved,
+    run_daily_memory_consolidation,
+)
 from night_shift.status_page import write_status_page
 from night_shift.storage import (
     connect_db,
     expire_stale_incidents,
     get_last_report,
     init_db,
+    update_incident_status,
     utc_now_iso,
 )
 from night_shift.watch import run_watch_tick
@@ -189,6 +198,8 @@ def replay_run_logs(run_dir: Path, *, db_path: Path | None = None) -> dict[str, 
     peak_rss_mb = 0.0
     max_db_bytes = 0
     fault_results: list[dict[str, Any]] = []
+    memory_consolidations: list[dict[str, Any]] = []
+    kill_switch_audits: list[dict[str, Any]] = []
     latest_metrics_from_log: dict[str, float] = {}
 
     for ev in events:
@@ -227,6 +238,25 @@ def replay_run_logs(run_dir: Path, *, db_path: Path | None = None) -> dict[str, 
                     "details": ev.get("details"),
                 }
             )
+        elif etype == "memory_consolidate":
+            memory_consolidations.append(
+                {
+                    "ts": ev.get("ts"),
+                    "session_id": ev.get("session_id"),
+                    "ok": bool(ev.get("ok")),
+                    "applied": bool(ev.get("applied")),
+                    "reason_code": ev.get("reason_code"),
+                    "memory_bytes_before": int(ev.get("memory_bytes_before", 0) or 0),
+                    "memory_bytes_after": int(ev.get("memory_bytes_after", 0) or 0),
+                    "bytes_delta": int(ev.get("bytes_delta", 0) or 0),
+                    "records_before": int(ev.get("records_before", 0) or 0),
+                    "records_after": int(ev.get("records_after", 0) or 0),
+                }
+            )
+        elif etype == "kill_switch_audit":
+            for rec in ev.get("records") or []:
+                if isinstance(rec, dict):
+                    kill_switch_audits.append(rec)
 
     collect_latencies.sort()
     turn_latencies.sort()
@@ -272,6 +302,8 @@ def replay_run_logs(run_dir: Path, *, db_path: Path | None = None) -> dict[str, 
             "restarts": restarts,
         },
         "fault_injections": fault_results,
+        "memory_consolidations": memory_consolidations,
+        "kill_switch_audits": kill_switch_audits,
         "report_verification": report_verification,
     }
     (run_dir / "summary.json").write_text(
@@ -410,19 +442,113 @@ def run_fault_injection_suite(
         {"failed_count": len(failed_res), "recovered_count": sum(1 for r in rec_res if r.ok)},
     )
 
-    # 3. Process restart mid-turn -> checkpoint state preserved and supervisor restarts
+    # 3. Process kill-switch & restart mid-turn -> durable approval, checkpoint, & audit survive
     checkpoint_file = run_dir / "inflight_turn.json"
     checkpoint_file.write_text(
         json.dumps({"turn_id": "turn-crash-test", "status": "inflight"}),
         encoding="utf-8",
     )
-    logger.log("restart", {"reason": "injected_mid_turn_crash", "turn_id": "turn-crash-test"})
+    drill_home = run_dir / "kill_drill_home"
+    drill_cfg = config.with_provider("ollama")
+    drill_cfg_path = drill_cfg.write_openminion_config(home_root=drill_home)
+    kill_sig = AnomalySignal(
+        metric_name="portal.healthy",
+        severity="high",
+        observed_value=0.0,
+        baseline_value=1.0,
+        summary="Injected anomaly to verify approval and kill-switch persistence across restart.",
+    )
+    kill_t0 = datetime.now(timezone.utc)
+    kill_draft = draft_incident_note(
+        kill_sig,
+        db_path=db_path,
+        ttl_minutes=60,
+        now_utc=kill_t0,
+    )
+    approve_sid = f"approve-{kill_draft.incident_id}"
+
+    rt1 = APIRuntime.from_config_path(str(drill_cfg_path), home_root=drill_home)
+    try:
+        record_durable_approval_requested(
+            rt1,
+            session_id=approve_sid,
+            incident_id=kill_draft.incident_id,
+            consent_preview=kill_draft.draft_note,
+            requested_at=kill_t0.isoformat(),
+            expires_at=kill_draft.expires_at,
+        )
+        pending_before = list_durable_approvals(
+            drill_cfg,
+            home_root=drill_home,
+            session_id=approve_sid,
+            runtime=rt1,
+        )
+        rt1.runtime_manager.kill_switch(grace_s=0.1)
+    finally:
+        rt1.close()
+
+    logger.log(
+        "restart",
+        {
+            "reason": "injected_kill_switch_restart",
+            "turn_id": "turn-crash-test",
+            "pending_approval_id": kill_draft.incident_id,
+        },
+    )
     recovered_checkpoint = json.loads(checkpoint_file.read_text(encoding="utf-8"))
     checkpoint_file.unlink(missing_ok=True)
+
+    rt2 = APIRuntime.from_config_path(str(drill_cfg_path), home_root=drill_home)
+    try:
+        pending_after = list_durable_approvals(
+            drill_cfg,
+            home_root=drill_home,
+            session_id=approve_sid,
+            runtime=rt2,
+        )
+        kill_audits = read_kill_switch_audit_records(runtime=rt2)
+        record_durable_approval_resolved(
+            rt2,
+            session_id=approve_sid,
+            incident_id=kill_draft.incident_id,
+            consent_preview=kill_draft.draft_note,
+            decision="deny",
+            outcome="denied",
+            resolved_at=(kill_t0 + timedelta(minutes=2)).isoformat(),
+        )
+    finally:
+        rt2.close()
+
+    update_incident_status(
+        db_path,
+        kill_draft.incident_id,
+        status="rejected",
+        decided_at=(kill_t0 + timedelta(minutes=2)).isoformat(),
+        decision_reason="kill_drill_cleanup",
+    )
+    if kill_audits:
+        logger.log("kill_switch_audit", {"records": kill_audits})
+
+    kill_audit_ok = any(rec.get("policy_ref") == "kill_switch" for rec in kill_audits)
+    durable_pending_survived = (
+        int(pending_before.get("pending_count") or 0) >= 1
+        and int(pending_after.get("pending_count") or 0) >= 1
+    )
     record_fault(
         "mid_turn_restart",
-        recovered_checkpoint.get("turn_id") == "turn-crash-test",
-        {"resumed_turn_id": recovered_checkpoint.get("turn_id")},
+        (
+            recovered_checkpoint.get("turn_id") == "turn-crash-test"
+            and durable_pending_survived
+            and kill_audit_ok
+        ),
+        {
+            "resumed_turn_id": recovered_checkpoint.get("turn_id"),
+            "pending_approval_id": kill_draft.incident_id,
+            "durable_pending_before_kill": int(pending_before.get("pending_count") or 0),
+            "durable_pending_after_restart": int(pending_after.get("pending_count") or 0),
+            "kill_switch_audit_count": len(kill_audits),
+            "kill_switch_audit": kill_audits[-1] if kill_audits else None,
+        },
     )
 
     # 4. Disk warning threshold -> warning triggered cleanly
@@ -492,6 +618,7 @@ class SupervisorConfig:
     status_page_out_dir: Path | None = None
     failure_backoff_base_seconds: float = 5.0
     failure_backoff_cap_seconds: float = 300.0
+    consolidate_memory_daily: bool = True
 
 
 def run_supervisor(
@@ -658,6 +785,27 @@ def run_supervisor(
                         "portal_compared": bool(outcome.portal_comparison and outcome.portal_comparison.ran),
                     },
                 )
+                if sup_cfg.consolidate_memory_daily:
+                    mem_res = run_daily_memory_consolidation(
+                        config,
+                        home_root=home_root,
+                        db_path=target_db,
+                        session_id=outcome.session_id,
+                    )
+                    logger.log(
+                        "memory_consolidate",
+                        {
+                            "session_id": outcome.session_id,
+                            "ok": mem_res["ok"],
+                            "applied": mem_res["applied"],
+                            "reason_code": mem_res["reason_code"],
+                            "memory_bytes_before": mem_res["memory_bytes_before"],
+                            "memory_bytes_after": mem_res["memory_bytes_after"],
+                            "bytes_delta": mem_res["bytes_delta"],
+                            "records_before": mem_res["records_before"],
+                            "records_after": mem_res["records_after"],
+                        },
+                    )
 
             if cycle_start - last_diag_mono >= sup_cfg.diag_interval_seconds:
                 res_metrics = collect_resource_metrics(

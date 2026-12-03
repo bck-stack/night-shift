@@ -10,10 +10,13 @@ from typing import Any
 
 from night_shift.storage import (
     connect_db,
+    get_latest_session_timeline,
     get_metric_history,
     get_recent_reports,
     init_db,
     list_incidents,
+    list_memory_consolidations,
+    list_session_timelines,
 )
 
 TRACKED_SIGNAL_KEYS = (
@@ -120,7 +123,56 @@ def collect_status_data(
             signal_history[key] = hist
 
     reports = get_recent_reports(db_path, limit=3)
-    incidents = list_incidents(db_path)[:10]
+    incidents = list_incidents(db_path)[:20]
+
+    latest_timeline_row = (
+        get_latest_session_timeline(db_path, workflow="morning_report")
+        or get_latest_session_timeline(db_path)
+    )
+    last_night_timeline = (
+        latest_timeline_row.get("excerpt") if latest_timeline_row else None
+    )
+    recent_timelines = [
+        row.get("excerpt") for row in list_session_timelines(db_path, limit=5) if row.get("excerpt")
+    ]
+
+    pending_approvals: list[dict[str, Any]] = []
+    decided_approvals: list[dict[str, Any]] = []
+    for inc in incidents:
+        record = {
+            "incident_id": inc["id"],
+            "metric_name": inc["metric_name"],
+            "severity": inc["severity"],
+            "status": inc["status"],
+            "created_at": inc["created_at"],
+            "expires_at": inc["expires_at"],
+            "decided_at": inc.get("decided_at"),
+            "decision_reason": inc.get("decision_reason") or "",
+            "summary": inc["summary"],
+            "source": "sqlite",
+        }
+        if inc["status"] == "pending_approval":
+            pending_approvals.append(record)
+        else:
+            decided_approvals.append(record)
+
+    durable_pending: list[dict[str, Any]] = []
+    durable_events: list[dict[str, Any]] = []
+    inferred_home = runs_dir.parent
+    if (inferred_home / ".openminion").is_dir():
+        try:
+            from night_shift.config import NightShiftConfig
+            from night_shift.openminion_ops import list_durable_approvals
+
+            cfg = NightShiftConfig.from_env(root=inferred_home)
+            dur = list_durable_approvals(cfg, home_root=inferred_home)
+            durable_pending = list(dur.get("pending") or [])
+            durable_events = list(dur.get("events") or [])
+        except Exception:
+            durable_pending = []
+            durable_events = []
+
+    mem_consolidations = list_memory_consolidations(db_path, limit=7)
 
     avg_turn_ms = (
         round(sum(provider_latencies) / len(provider_latencies), 2)
@@ -141,7 +193,16 @@ def collect_status_data(
         "heartbeat": heartbeat,
         "daily_timeline": daily_timeline[-7:],
         "last_report": reports[0] if reports else None,
-        "incidents": incidents,
+        "last_night_timeline": last_night_timeline,
+        "recent_timelines": recent_timelines,
+        "incidents": incidents[:10],
+        "approvals_history": {
+            "pending": pending_approvals,
+            "decided": decided_approvals,
+            "openminion_pending": durable_pending,
+            "openminion_events": durable_events[-20:],
+        },
+        "memory_consolidations": mem_consolidations,
         "signal_history": signal_history,
     }
 
@@ -174,6 +235,64 @@ def render_status_html(data: dict[str, Any]) -> str:
         f"<td>{html.escape(str(i['status']))}</td><td>{html.escape(str(i['summary']))}</td></tr>"
         for i in (data.get("incidents") or [])
     ) or "<tr><td colspan='4'>No incidents recorded.</td></tr>"
+
+    tl = data.get("last_night_timeline") or {}
+    tl_entries = list(tl.get("entries") or [])
+    if tl_entries:
+        tl_meta = (
+            f"Session: {html.escape(str(tl.get('session_id') or 'n/a'))} | "
+            f"Closure: {html.escape(str(tl.get('turn_closure') or 'unknown'))} | "
+            f"Events: {int(tl.get('event_count') or len(tl_entries))} | "
+            f"Tool calls: {len(tl.get('tool_calls') or [])}"
+        )
+        tl_rows = "".join(
+            f"<tr><td class='mono'>{int(e.get('seq') or 0)}</td>"
+            f"<td class='mono'>{html.escape(str(e.get('timestamp') or ''))}</td>"
+            f"<td class='mono'>{html.escape(str(e.get('event_type') or e.get('kind') or ''))}</td>"
+            f"<td>{html.escape(str(e.get('summary') or ''))}</td>"
+            f"<td>{html.escape(str(e.get('status') or ''))}</td></tr>"
+            for e in tl_entries
+        )
+    else:
+        tl_meta = "No OpenMinion session timeline captured yet."
+        tl_rows = "<tr><td colspan='5'>No session timeline entries recorded yet.</td></tr>"
+
+    app_hist = data.get("approvals_history") or {}
+    pending_list = list(app_hist.get("pending") or [])
+    decided_list = list(app_hist.get("decided") or [])
+    dur_pending_list = list(app_hist.get("openminion_pending") or [])
+    dur_events_list = list(app_hist.get("openminion_events") or [])
+    app_rows = ""
+    for row in pending_list + decided_list:
+        app_rows += (
+            f"<tr><td class='mono'>{html.escape(str(row.get('incident_id') or ''))}</td>"
+            f"<td>{html.escape(str(row.get('status') or ''))}</td>"
+            f"<td class='mono'>{html.escape(str(row.get('decided_at') or 'pending'))}</td>"
+            f"<td>{html.escape(str(row.get('decision_reason') or 'awaiting human decision'))}</td></tr>"
+        )
+    for ev in dur_events_list:
+        p = ev.get("payload") or {}
+        app_rows += (
+            f"<tr><td class='mono'>{html.escape(str(p.get('approval_id') or ''))} (openminion)</td>"
+            f"<td>{html.escape(str(ev.get('event_type') or ''))}</td>"
+            f"<td class='mono'>{html.escape(str(ev.get('created_at') or ''))}</td>"
+            f"<td>{html.escape(str(p.get('outcome') or p.get('tool_name') or ''))}</td></tr>"
+        )
+    if not app_rows:
+        app_rows = "<tr><td colspan='4'>No approval records recorded yet.</td></tr>"
+    approval_summary = (
+        f"Pending SQLite: {len(pending_list)} · Decided SQLite: {len(decided_list)} · "
+        f"OpenMinion Durable Pending: {len(dur_pending_list)} · OpenMinion Events: {len(dur_events_list)}"
+    )
+
+    mem_rows = "".join(
+        f"<tr><td class='mono'>{html.escape(str(m.get('recorded_at') or ''))}</td>"
+        f"<td class='mono'>{html.escape(str(m.get('session_id') or ''))}</td>"
+        f"<td class='mono'>{html.escape(str(m.get('reason_code') or ''))}</td>"
+        f"<td class='mono'>{int(m.get('memory_bytes_before') or 0)} -&gt; {int(m.get('memory_bytes_after') or 0)} B</td>"
+        f"<td class='mono'>{int(m.get('records_before') or 0)} -&gt; {int(m.get('records_after') or 0)}</td></tr>"
+        for m in (data.get("memory_consolidations") or [])
+    ) or "<tr><td colspan='5'>No memory consolidation cycles recorded yet.</td></tr>"
 
     return f"""<!doctype html>
 <html lang="en">
@@ -240,10 +359,36 @@ def render_status_html(data: dict[str, Any]) -> str:
     </section>
 
     <section class="card">
+      <h2>What the agent did last night</h2>
+      <p class="sub">{tl_meta}</p>
+      <table>
+        <thead><tr><th>Seq</th><th>Timestamp</th><th>Event</th><th>Summary</th><th>Status</th></tr></thead>
+        <tbody>{tl_rows}</tbody>
+      </table>
+    </section>
+
+    <section class="card">
       <h2>Recent Incidents &amp; Approval Gate</h2>
       <table>
         <thead><tr><th>ID</th><th>Metric</th><th>Status</th><th>Summary</th></tr></thead>
         <tbody>{inc_rows}</tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>Approval History (Pending &amp; Decided)</h2>
+      <p class="sub">{html.escape(approval_summary)}</p>
+      <table>
+        <thead><tr><th>Approval ID</th><th>State / Event</th><th>Timestamp</th><th>Outcome / Reason</th></tr></thead>
+        <tbody>{app_rows}</tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>Daily Memory Consolidation (memctl)</h2>
+      <table>
+        <thead><tr><th>Recorded At</th><th>Session</th><th>Result</th><th>DB Bytes</th><th>Records</th></tr></thead>
+        <tbody>{mem_rows}</tbody>
       </table>
     </section>
   </div>
