@@ -95,6 +95,18 @@ None of these had happened on the VM yet (no incidents had been drafted), but ea
 7. **A lasting anomaly would draft an incident every 15 minutes.** The supervisor now skips a metric that already has an incident from the last 6 hours.
 8. **`/watch` would re-alert every tick for a stale node.** Alerts were de-duplicated by their full text, and the stale alert's text includes the minutes since the last report, so it changed every cycle. Alerts are now compared by kind.
 
+### Process starts on the VM (all planned)
+
+Every start is a `supervisor_start` event in `runs/<date>/events.jsonl`; systemd's unplanned restart counter (`NRestarts`) is still `0`.
+
+| UTC | Why |
+|---|---|
+| 3 Dec 06:37, 06:39 | First start; a 10-second `kill -9` test confirmed systemd brings it back |
+| 3 Dec 07:30 | Deploy of the 0.1.25 features (session timeline, durable approvals, daily `memctl`, kill-switch audit) |
+| 3 Dec 08:02 | Deploy with error reporting enabled (start of the 7-day window) |
+| 3 Dec 11:30 | Deploy of the first-morning fixes above (`memctl` lookup, `unparsed` verdict, report layout) |
+| 3 Dec 21:25 | Deploy of the code-read fixes above (blocked draft, date masking, incident line, incident and `/watch` repeats) |
+
 ## Behaviours We Had To Design Around (not bugs)
 
 - **Session ownership is per channel/target**: a session id first used through the Python API (`target=api-user`) cannot be reused by `openminion run` (`target=cli-user`) or by a session pre-created with another channel. Night Shift uses one session id per workflow (`report-<date>`, `incident-<id>`).
