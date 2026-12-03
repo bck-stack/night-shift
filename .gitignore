@@ -15,7 +15,11 @@ __pycache__/
 .pytest_cache/
 *.sqlite
 *.db
-runs/
+runs/*
+!runs/sample-soak/
+!runs/sample-soak/**
+!runs/openrouter-20-turns/
+!runs/openrouter-20-turns/**
 .openminion/
 *.egg-info/
 data/
