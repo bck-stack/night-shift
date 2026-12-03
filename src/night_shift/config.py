@@ -33,6 +33,7 @@ class NightShiftConfig:
     openrouter_api_key: str
     openrouter_base_url: str
     openrouter_model: str
+    openrouter_fallback_model: str
     ollama_base_url: str
     ollama_model: str
     telegram_bot_token: str
@@ -43,6 +44,8 @@ class NightShiftConfig:
     explorer_base_url: str
     dashboard_base_url: str
     portal_health_url: str
+    public_status_url: str = ""
+    portal_compare_interval: int = 4
 
     @classmethod
     def from_env(cls, *, root: Path | None = None) -> "NightShiftConfig":
@@ -60,6 +63,11 @@ class NightShiftConfig:
 
         db_raw = os.environ.get("NIGHT_SHIFT_DB_PATH", "data/night_shift.db").strip()
         runs_raw = os.environ.get("NIGHT_SHIFT_RUNS_DIR", "runs").strip()
+        interval_raw = os.environ.get("PORTAL_COMPARE_INTERVAL", "4").strip()
+        try:
+            compare_interval = max(1, int(interval_raw))
+        except ValueError:
+            compare_interval = 4
         return cls(
             provider=provider,
             cortensor_api_key=os.environ.get("CORTENSOR_API_KEY", "").strip(),
@@ -73,6 +81,9 @@ class NightShiftConfig:
             ).strip(),
             openrouter_model=os.environ.get(
                 "OPENROUTER_MODEL", "openai/gpt-4.1-mini"
+            ).strip(),
+            openrouter_fallback_model=os.environ.get(
+                "OPENROUTER_FALLBACK_MODEL", "meta-llama/llama-3.3-70b-instruct:free"
             ).strip(),
             ollama_base_url=os.environ.get(
                 "OLLAMA_BASE_URL", "http://127.0.0.1:11434"
@@ -93,7 +104,55 @@ class NightShiftConfig:
             portal_health_url=os.environ.get(
                 "CORTENSOR_PORTAL_HEALTH_URL", "https://api.cortensor.app/health"
             ).strip(),
+            public_status_url=os.environ.get("PUBLIC_STATUS_URL", "").strip(),
+            portal_compare_interval=compare_interval,
         )
+
+    def with_provider(
+        self, provider: str, *, model: str | None = None
+    ) -> "NightShiftConfig":
+        """Return a copy pinned to an explicit provider (and optional model override)."""
+        from dataclasses import replace
+
+        norm = provider.strip().lower()
+        if norm in {"cortensor-portal", "cortensor_portal", "portal"}:
+            return replace(
+                self,
+                provider="cortensor-portal",
+                cortensor_model=model or self.cortensor_model,
+            )
+        if norm == "openrouter":
+            return replace(
+                self,
+                provider="openrouter",
+                openrouter_model=model or self.openrouter_model,
+            )
+        return replace(
+            self,
+            provider="ollama",
+            ollama_model=model or self.ollama_model,
+        )
+
+    def build_provider_fallback_chain(self) -> list[tuple[str, str]]:
+        """Ordered (provider, model) fallback chain: Portal (if keyed) -> OpenRouter primary -> OpenRouter backup -> Ollama."""
+        chain: list[tuple[str, str]] = []
+        seen: set[tuple[str, str]] = set()
+
+        def _add(prov: str, mod: str) -> None:
+            pair = (prov, mod)
+            if mod and pair not in seen:
+                seen.add(pair)
+                chain.append(pair)
+
+        if self.cortensor_api_key and self.provider in {"cortensor-portal", "cortensor_portal", "portal"}:
+            _add("cortensor-portal", self.cortensor_model)
+        if self.openrouter_api_key or self.provider == "openrouter":
+            _add("openrouter", self.openrouter_model)
+            _add("openrouter", self.openrouter_fallback_model)
+        _add("ollama", self.ollama_model)
+        if self.cortensor_api_key:
+            _add("cortensor-portal", self.cortensor_model)
+        return chain
 
     def active_openminion_provider_and_model(self) -> tuple[str, str]:
         if self.provider in {"cortensor-portal", "cortensor_portal", "portal"}:
@@ -168,6 +227,22 @@ class NightShiftConfig:
                     "role": "Cortensor incident investigator",
                     "system_prompt": "",
                     "thinking": "",
+                },
+                "verifier": {
+                    "name": "verifier",
+                    "provider": om_provider,
+                    "default_channel": "console",
+                    "role": "Cortensor morning report numeric auditor",
+                    "system_prompt": "",
+                    "thinking": "",
+                    "model_connections": {
+                        om_provider: {
+                            "default": True,
+                            "display_name": self.provider,
+                            "provider": om_provider,
+                            "models": [om_model],
+                        }
+                    },
                 },
             },
             "providers": {
