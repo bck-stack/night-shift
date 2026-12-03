@@ -100,3 +100,28 @@ def test_console_script_found_next_to_venv_python_even_if_python_is_a_symlink(tm
     )
     monkeypatch.setenv("PATH", "")
     assert resolve_openminion_tool_executable("memctl") == str(script)
+
+
+def test_verifier_prompt_masks_any_report_date(monkeypatch) -> None:
+    prompts: list[str] = []
+
+    def build(**_kw):
+        def run(prompt, **_k):
+            prompts.append(prompt)
+            return SimpleNamespace(text="APPROVED: ok", stats={}, run_id="r1")
+
+        return SimpleNamespace(run=run)
+
+    monkeypatch.setattr(agent_mod, "build_verifier_agent", build)
+    draft = format_grounded_fallback_report("2027-01-15", METRICS)
+    verify_morning_report_with_subagent(
+        draft,
+        flat_metrics=METRICS,
+        baselines_summary={},
+        extra_values=[],
+        runtime=object(),
+        session_id="morning-2027-01-15",
+        grounding=GroundingResult(ok=True, checked_numbers=[], ungrounded_numbers=[], allowed_count=0),
+    )
+    assert "2027-01-15" not in prompts[0]
+    assert "Cortensor Night Shift — <REPORT_DATE>" in prompts[0]

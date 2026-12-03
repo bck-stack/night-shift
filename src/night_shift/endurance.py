@@ -24,6 +24,7 @@ from night_shift.incidents import (
     AnomalySignal,
     detect_anomalies,
     draft_incident_note,
+    drop_recently_reported,
     request_incident_publication_approval,
 )
 from night_shift.openminion_ops import (
@@ -35,7 +36,6 @@ from night_shift.openminion_ops import (
 )
 from night_shift.status_page import write_status_page
 from night_shift.storage import (
-    connect_db,
     expire_stale_incidents,
     get_last_report,
     init_db,
@@ -704,7 +704,9 @@ def run_supervisor(
                 consecutive_failures += 1
 
             expire_stale_incidents(target_db, now_iso=utc_now_iso())
-            anomalies = detect_anomalies(target_db, collector_results=results)
+            anomalies = drop_recently_reported(
+                detect_anomalies(target_db, collector_results=results), db_path=target_db
+            )
             for sig in anomalies:
                 draft = draft_incident_note(sig, db_path=target_db)
                 logger.log(
@@ -905,7 +907,8 @@ def run_supervisor(
                 out_dir=sup_cfg.status_page_out_dir,
             )
 
-        summary = replay_run_logs(logger.run_dir, db_path=target_db)
+        # Refreshes summary.json for the day after every cycle.
+        replay_run_logs(logger.run_dir, db_path=target_db)
 
         if sup_cfg.max_cycles > 0 and cycles >= sup_cfg.max_cycles:
             break

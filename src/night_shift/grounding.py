@@ -20,6 +20,24 @@ _WINDOW_RE = re.compile(r"\b(?:5|10|15|30|60|180|360|720|1440)m\b")
 _NUMBER_RE = re.compile(r"(?<![A-Za-z0-9_])[-+]?\d[\d,]*(?:\.\d+)?(?:[eE][+-]?\d+)?%?")
 
 
+def mask_iso_dates(text: str, placeholder: str = " <DATE> ") -> str:
+    """Replace every ``YYYY-MM-DD`` date so its digits are not read as metric claims."""
+    return _DATE_RE.sub(placeholder, text)
+
+
+def numbers_in(text: str) -> list[float]:
+    """Numeric values in ``text`` as the grounding check reads them (dates, times and windows masked)."""
+    scrubbed = _TIME_RE.sub(" <TIME> ", _MONTH_DATE_RE.sub(" <DATE> ", mask_iso_dates(text)))
+    scrubbed = _WINDOW_RE.sub(" <WIN> ", scrubbed)
+    values: list[float] = []
+    for match in _NUMBER_RE.finditer(scrubbed):
+        try:
+            values.append(float(match.group(0).rstrip("%").replace(",", "")))
+        except ValueError:
+            continue
+    return values
+
+
 @dataclass(frozen=True)
 class GroundingResult:
     ok: bool
@@ -76,7 +94,7 @@ def verify_report_grounding(
     ISO dates (``YYYY-MM-DD``) and clock times (``HH:MM``) are masked before scanning so
     timestamps in the header do not cause false positives.
     """
-    scrubbed = _DATE_RE.sub(" <DATE> ", text)
+    scrubbed = mask_iso_dates(text)
     scrubbed = _MONTH_DATE_RE.sub(" <DATE> ", scrubbed)
     scrubbed = _TIME_RE.sub(" <TIME> ", scrubbed)
     scrubbed = _WINDOW_RE.sub(" <WIN> ", scrubbed)

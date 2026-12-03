@@ -12,6 +12,8 @@ from zoneinfo import ZoneInfo
 import httpx
 from openminion import APIRuntime
 
+import night_shift.agent as agent_mod
+
 from night_shift.agent import (
     build_night_shift_agent,
     build_night_shift_tools,
@@ -242,5 +244,34 @@ def test_openminion_agent_tools_and_morning_report(
             assert "888" not in sent_payloads[1]["text"]
             details = json.loads(get_last_report(db_path)["grounding_details"])
             assert details["template_used_because"].startswith("ungrounded numbers")
+
+            # Third run: the verifier blocks the model draft. The draft is replaced by the
+            # deterministic report, which is still sent instead of leaving the channel empty.
+            def blocking_verifier(draft_text, **_kwargs):
+                return agent_mod.VerifierOutcome(
+                    ran=True,
+                    verdict="blocked",
+                    reason="5.94s does not match the stored block time",
+                    corrected=False,
+                    original_body=draft_text,
+                    final_body=draft_text,
+                )
+
+            monkeypatch.setattr(agent_mod, "verify_morning_report_with_subagent", blocking_verifier)
+            with httpx.Client(transport=httpx.MockTransport(tg_handler)) as tg_client:
+                blocked_outcome = generate_morning_report(
+                    cfg,
+                    db_path=db_path,
+                    runtime=runtime,
+                    telegram_client=tg_client,
+                    now_local=datetime(2026, 12, 3, 9, 0, tzinfo=ZoneInfo("UTC")),
+                )
+            assert blocked_outcome.verifier is not None
+            assert blocked_outcome.verifier.verdict == "blocked"
+            assert blocked_outcome.body.startswith("Cortensor Night Shift — 2026-12-03")
+            assert blocked_outcome.delivery is not None and blocked_outcome.delivery.ok is True
+            assert len(sent_payloads) == 3
+            details = json.loads(get_last_report(db_path)["grounding_details"])
+            assert details["template_used_because"] == "verifier verdict blocked"
         finally:
             runtime.close()

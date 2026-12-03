@@ -142,6 +142,30 @@ def detect_anomalies(
     return anomalies
 
 
+INCIDENT_REPEAT_WINDOW_HOURS = 6
+
+
+def drop_recently_reported(
+    anomalies: list[AnomalySignal],
+    *,
+    db_path: Path,
+    now_utc: datetime | None = None,
+    window_hours: int = INCIDENT_REPEAT_WINDOW_HOURS,
+) -> list[AnomalySignal]:
+    """Keep only anomalies whose metric has no incident drafted in the last ``window_hours``.
+
+    The supervisor checks every 15 minutes; without this a lasting outage would draft a new
+    incident (and approval request) on every cycle.
+    """
+    since_iso = ((now_utc or datetime.now(timezone.utc)) - timedelta(hours=window_hours)).isoformat()
+    recent_metrics = {
+        str(inc["metric_name"])
+        for inc in list_incidents(db_path)
+        if str(inc.get("created_at") or "") >= since_iso
+    }
+    return [sig for sig in anomalies if sig.metric_name not in recent_metrics]
+
+
 def build_investigator_agent(
     db_path: Path,
     *,

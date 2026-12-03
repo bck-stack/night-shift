@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -15,7 +15,7 @@ from openminion import APIRuntime, Agent, tool
 
 from night_shift.collectors import CollectorResult, run_all_collectors
 from night_shift.config import NightShiftConfig
-from night_shift.grounding import GroundingResult, verify_report_grounding
+from night_shift.grounding import GroundingResult, mask_iso_dates, numbers_in, verify_report_grounding
 from night_shift.openminion_ops import capture_and_store_session_timeline
 from night_shift.storage import (
     compute_metric_baseline,
@@ -46,6 +46,9 @@ MORNING_INSTRUCTIONS = (
     "Every number you write must appear verbatim in the metrics, yesterday deltas, or computed baselines provided. "
     "Do not use scientific notation; skip network_utilization_pct if near zero. Do not invent figures or forecasts."
 )
+
+
+INCIDENT_LOOKBACK_HOURS = 24
 
 
 def _unwrap_agent_text(raw: str) -> str:
@@ -381,7 +384,7 @@ def format_grounded_fallback_report(
     flat_metrics: dict[str, float],
     *,
     yesterday_line: str = "What changed since yesterday: Baseline day (first recorded run).",
-    incidents_line: str = "Incidents: No incidents.",
+    incidents_line: str = "Incidents: None in the last 24 hours.",
     status_url: str = "",
 ) -> str:
     """Deterministic phone-friendly morning report built strictly from stored metrics."""
@@ -456,7 +459,8 @@ def verify_morning_report_with_subagent(
         session_id=f"{session_id}-verifier",
         metrics_snapshot_json=json.dumps({"metrics": flat_metrics, "baselines": baselines_summary}, sort_keys=True),
     )
-    scrubbed_draft = draft_text.replace("2026-12-02", "<REPORT_DATE>").replace("2026-12-03", "<REPORT_DATE>")
+    # Dates are not metrics; mask them so the verifier does not judge the title's digits.
+    scrubbed_draft = mask_iso_dates(draft_text, "<REPORT_DATE>")
     prompt = (
         "Audit the following report draft strictly against the numbers in the JSON below.\n"
         "Draft:\n"
@@ -649,13 +653,22 @@ def generate_morning_report(
     yesterday_line, delta_values = compute_yesterday_deltas(flat_metrics, prev_metrics)
     extra_values.extend(delta_values)
 
-    recent_inc = list_incidents(target_db)
-    active_inc = [i for i in recent_inc if i.get("status") in {"pending_approval", "approved_published"}]
-    incidents_line = (
-        f"Incidents: {len(active_inc)} open ({active_inc[0]['metric_name']} — {active_inc[0]['summary']})."
-        if active_inc
-        else "Incidents: No incidents."
-    )
+    # Incidents expire from the approval queue after an hour, so the morning report counts every
+    # incident drafted in the last 24 hours, whatever its approval status.
+    since_iso = (local_dt.astimezone(timezone.utc) - timedelta(hours=INCIDENT_LOOKBACK_HOURS)).isoformat()
+    recent_inc = [i for i in list_incidents(target_db) if str(i.get("created_at") or "") >= since_iso]
+    if recent_inc:
+        latest_inc = recent_inc[0]
+        incidents_line = (
+            f"Incidents: {len(recent_inc)} in the last {INCIDENT_LOOKBACK_HOURS} hours "
+            f"(latest: {latest_inc['metric_name']} — {str(latest_inc['summary']).rstrip('.')})."
+        )
+        # The summary is written by Night Shift from stored values; its numbers are grounded facts.
+        extra_values.append(float(len(recent_inc)))
+        extra_values.extend(numbers_in(str(latest_inc["summary"])))
+    else:
+        incidents_line = f"Incidents: None in the last {INCIDENT_LOOKBACK_HOURS} hours."
+    extra_values.append(float(INCIDENT_LOOKBACK_HOURS))
 
     last_rep = get_last_report(target_db)
     mem_hint = read_previous_memory_summary(runtime)
@@ -836,7 +849,10 @@ def generate_morning_report(
                 portal_runtime=compare_portal_runtime,
             )
 
-        can_send = grounding.ok and (verifier_outcome.verdict != "blocked")
+        # The verifier's verdict is about the model's draft. When that draft was replaced by the
+        # deterministic report (format_fallback), the verdict no longer applies to what is sent.
+        model_text_sent = used_model and format_fallback is None
+        can_send = grounding.ok and not (model_text_sent and verifier_outcome.verdict == "blocked")
         delivery: TelegramDeliveryResult | None = None
         if can_send and send_telegram:
             delivery = send_telegram_message(

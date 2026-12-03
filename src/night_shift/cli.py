@@ -25,7 +25,6 @@ from night_shift.endurance import (
 )
 from night_shift.openminion_ops import (
     fetch_session_timeline,
-    read_kill_switch_audit_records,
     run_daily_memory_consolidation,
 )
 from night_shift.status_page import write_status_page
