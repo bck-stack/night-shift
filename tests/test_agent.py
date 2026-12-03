@@ -225,7 +225,8 @@ def test_openminion_agent_tools_and_morning_report(
             assert len(sent_payloads) == 1
             assert get_last_report(db_path)["delivered"] == 1
 
-            # Second run returns hallucinated 888% twice -> must NOT send to Telegram
+            # Second run returns hallucinated 888% twice -> the model text never reaches Telegram;
+            # the deterministic report built from the stored numbers is sent instead.
             with httpx.Client(transport=httpx.MockTransport(tg_handler)) as tg_client:
                 bad_outcome = generate_morning_report(
                     cfg,
@@ -234,9 +235,12 @@ def test_openminion_agent_tools_and_morning_report(
                     telegram_client=tg_client,
                     now_local=datetime(2026, 12, 4, 9, 0, tzinfo=ZoneInfo("UTC")),
                 )
-            assert bad_outcome.grounding.ok is False
-            assert "888%" in bad_outcome.grounding.ungrounded_numbers
-            assert bad_outcome.delivery is None
-            assert len(sent_payloads) == 1
+            assert bad_outcome.grounding.ok is True
+            assert "888" not in bad_outcome.body
+            assert bad_outcome.body.startswith("Cortensor Night Shift — 2026-12-04")
+            assert len(sent_payloads) == 2
+            assert "888" not in sent_payloads[1]["text"]
+            details = json.loads(get_last_report(db_path)["grounding_details"])
+            assert details["template_used_because"].startswith("ungrounded numbers")
         finally:
             runtime.close()

@@ -790,12 +790,25 @@ def run_supervisor(
                     },
                 )
                 if sup_cfg.consolidate_memory_daily:
-                    mem_res = run_daily_memory_consolidation(
-                        config,
-                        home_root=home_root,
-                        db_path=target_db,
-                        session_id=outcome.session_id,
-                    )
+                    try:
+                        mem_res = run_daily_memory_consolidation(
+                            config,
+                            home_root=home_root,
+                            db_path=target_db,
+                            session_id=outcome.session_id,
+                        )
+                    except Exception as exc:  # maintenance must not restart the monitoring loop
+                        capture_handled(exc, "endurance.py:memory_consolidate")
+                        mem_res = {
+                            "ok": False,
+                            "applied": False,
+                            "reason_code": f"{type(exc).__name__}: {exc}"[:200],
+                            "memory_bytes_before": None,
+                            "memory_bytes_after": None,
+                            "bytes_delta": None,
+                            "records_before": None,
+                            "records_after": None,
+                        }
                     logger.log(
                         "memory_consolidate",
                         {

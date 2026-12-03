@@ -77,6 +77,14 @@ Every item was re-checked on `openminion==0.1.25` on 3 Dec 2026 against the curr
 1. **`--demo` is ignored by `openminion run`** ([openminion#968](https://github.com/openminion/openminion/issues/968)): the global flag is documented as "Use the built-in demo provider without external credentials", but only the interactive onboarding route reads it (`cli/commands/interactive.py`). `openminion --demo run "Reply with OK"` with an existing config still calls the configured provider (verified with `ollama` pointed at a closed port: `PROVIDER_ERROR … ollama request failed`, exit `2`).
 2. **`memctl consolidate` needs a working model even when there is nothing to do** ([openminion#969](https://github.com/openminion/openminion/issues/969)): the LLM handle is built before the eligibility check, so an idle store fails with exit `2` when the provider key is not in the process environment (see section 3 above).
 
+## Found In Our Own Code On The First VM Morning (3 Dec 2026)
+
+The first unattended 09:00 UTC report on the Linux VM was delivered to Telegram, and Sentry raised one issue within the same minute. Reading the run log showed three faults in Night Shift itself, all fixed the same day with tests:
+
+1. **`memctl` not found under systemd** (`restart: cycle_exception: FileNotFoundError … 'memctl'`, Sentry level `error`): the lookup used `Path(sys.executable).resolve()`. On Linux a venv's `python` is a symlink to `/usr/bin/python3`, so the search left the venv, and the unit's `PATH` does not include `.venv/bin`. It worked on Windows, where the venv interpreter is a copy. The lookup now checks the venv's own script folder first, and a failing maintenance step is logged as `memory_consolidate ok=false` instead of restarting the monitoring loop.
+2. **A verifier reply without a verdict was counted as approval**: the subagent answered `"I could not safely update the task conditions. Please restate the current task…"` and the fallback branch recorded `verdict: "approved"`. Such replies are now `verdict: "unparsed"` (reported to Sentry as a warning).
+3. **The model draft drifted from the report layout** (raw labels such as `Average Block Time: 6784ms`, no title or bullets). Model text is now sent only when the verifier explicitly approved or corrected it, every number is grounded, and the fixed layout check passes; otherwise the deterministic report built from the same stored numbers is sent, and `template_used_because` records why.
+
 ## Behaviours We Had To Design Around (not bugs)
 
 - **Session ownership is per channel/target**: a session id first used through the Python API (`target=api-user`) cannot be reused by `openminion run` (`target=cli-user`) or by a session pre-created with another channel. Night Shift uses one session id per workflow (`report-<date>`, `incident-<id>`).

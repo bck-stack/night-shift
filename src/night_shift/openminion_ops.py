@@ -33,12 +33,23 @@ def _truncate_text(value: object, limit: int = 180) -> str:
 
 def resolve_openminion_tool_executable(name: str) -> str:
     """Resolve an OpenMinion console script (e.g. memctl) inside the active virtualenv or PATH."""
-    py_dir = Path(sys.executable).resolve().parent
+    # Do not resolve symlinks first: on Linux a venv's python is a symlink to /usr/bin/python3,
+    # and the console scripts live next to the link (venv/bin), not next to its target.
+    script_dir = "Scripts" if os.name == "nt" else "bin"
+    dirs: list[Path] = []
+    for d in (
+        Path(sys.executable).parent,
+        Path(sys.prefix) / script_dir,
+        Path(sys.executable).resolve().parent,
+    ):
+        if d not in dirs:
+            dirs.append(d)
     suffixes = (".exe", ".cmd", "") if os.name == "nt" else ("",)
-    for ext in suffixes:
-        candidate = py_dir / f"{name}{ext}"
-        if candidate.is_file():
-            return str(candidate)
+    for d in dirs:
+        for ext in suffixes:
+            candidate = d / f"{name}{ext}"
+            if candidate.is_file():
+                return str(candidate)
     return shutil.which(name) or name
 
 

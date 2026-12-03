@@ -34,8 +34,15 @@ from night_shift.observability import capture_handled
 MORNING_INSTRUCTIONS = (
     "You are Night Shift, a concise Cortensor network operations reporter formatted for mobile Telegram screens. "
     "Output plain text lines only (no JSON, no code blocks, no markdown fences). "
-    "Write: (1) a title line with date in YYYY-MM-DD format, (2) 4 to 6 short metric bullet lines, "
-    "(3) one line starting with 'What changed since yesterday:', and (4) one line starting with 'Incidents:'. "
+    "Use exactly this layout:\n"
+    "Cortensor Night Shift — YYYY-MM-DD\n"
+    "- Chain: <blocks> blocks, <tx> tx today.\n"
+    "- Block time: <seconds>s avg.\n"
+    "- Nodes: <active> active / <registered> registered.\n"
+    "- Portal: ok|degraded, <sessions> sessions.\n"
+    "(optionally one or two more '- ' lines for other notable metrics)\n"
+    "What changed since yesterday: <one sentence>\n"
+    "Incidents: <one sentence>\n"
     "Every number you write must appear verbatim in the metrics, yesterday deltas, or computed baselines provided. "
     "Do not use scientific notation; skip network_utilization_pct if near zero. Do not invent figures or forecasts."
 )
@@ -89,7 +96,7 @@ class AgentTurnTelemetry:
 @dataclass(frozen=True)
 class VerifierOutcome:
     ran: bool
-    verdict: str  # "approved" | "corrected" | "blocked" | "skipped" | "error"
+    verdict: str  # "approved" | "corrected" | "blocked" | "unparsed" | "skipped" | "error"
     reason: str
     corrected: bool
     original_body: str
@@ -406,6 +413,23 @@ def format_grounded_fallback_report(
     return "\n".join(lines[:9])
 
 
+def is_phone_report_format(text: str, report_date: str) -> bool:
+    """True when a report has the fixed Telegram layout: title with date, '- ' metric lines,
+    then the 'What changed since yesterday:' and 'Incidents:' lines (optional 'Status:' last)."""
+    lines = [ln.strip() for ln in text.strip().splitlines() if ln.strip()]
+    if not 5 <= len(lines) <= 10:
+        return False
+    if not (lines[0].startswith("Cortensor Night Shift") and report_date in lines[0]):
+        return False
+    body = lines[1:]
+    if body and body[-1].startswith("Status:"):
+        body = body[:-1]
+    if len(body) < 4 or not body[-2].startswith("What changed since yesterday:") or not body[-1].startswith("Incidents:"):
+        return False
+    metric_lines = body[:-2]
+    return 2 <= len(metric_lines) <= 6 and all(ln.startswith("- ") for ln in metric_lines)
+
+
 def verify_morning_report_with_subagent(
     draft_text: str,
     *,
@@ -499,10 +523,12 @@ def verify_morning_report_with_subagent(
             tokens=toks,
             llm_calls_count=calls,
         )
+    # A reply without a verdict prefix is not an approval: record it as unparsed so the caller
+    # falls back to the deterministic report and the run log shows what happened.
     return VerifierOutcome(
         ran=True,
-        verdict="approved" if grounding.ok else "blocked",
-        reason=reply[:240] or "Verifier completed without rewrite.",
+        verdict="unparsed",
+        reason=reply[:240] or "Verifier returned an empty reply.",
         corrected=False,
         original_body=draft_text,
         final_body=draft_text,
@@ -777,6 +803,26 @@ def generate_morning_report(
                 draft_text, flat_metrics, extra_values=extra_values
             )
 
+        # Send model text only when the verifier explicitly approved or corrected it and it keeps the
+        # fixed layout; otherwise send the deterministic report built from the same stored numbers.
+        format_fallback: str | None = None
+        if used_model:
+            if not grounding.ok:
+                format_fallback = f"ungrounded numbers {grounding.ungrounded_numbers[:5]}"
+            elif verifier_outcome.ran and verifier_outcome.verdict not in {"approved", "corrected"}:
+                format_fallback = f"verifier verdict {verifier_outcome.verdict}"
+            elif not is_phone_report_format(draft_text, report_date):
+                format_fallback = "model draft did not keep the report layout"
+        if format_fallback:
+            draft_text = format_grounded_fallback_report(
+                report_date,
+                flat_metrics,
+                yesterday_line=yesterday_line,
+                incidents_line=incidents_line,
+                status_url=config.public_status_url,
+            )
+            grounding = verify_report_grounding(draft_text, flat_metrics, extra_values=extra_values)
+
         portal_cmp: PortalComparisonOutcome | None = None
         if force_portal_compare or (config.cortensor_api_key.strip() and compare_portal_runtime is not None):
             portal_cmp = run_portal_side_by_side_comparison(
@@ -828,6 +874,7 @@ def generate_morning_report(
                 "verifier": verifier_outcome.__dict__,
                 "fallback_switches": fallback_switches,
                 "fallback_chain": fallback_chain_log,
+                "template_used_because": format_fallback,
                 "portal_comparison": portal_cmp.__dict__ if portal_cmp else None,
                 "timeline_closure": timeline_excerpt.get("turn_closure") if timeline_excerpt else None,
             },

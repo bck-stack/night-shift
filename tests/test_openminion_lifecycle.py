@@ -461,3 +461,50 @@ def test_daily_memory_consolidation_and_supervisor_summary(
     mc_summary = summary["memory_consolidations"][0]
     assert mc_summary["memory_bytes_before"] > 0
     assert mc_summary["memory_bytes_after"] > 0
+
+
+def test_failing_memory_maintenance_does_not_restart_the_loop(tmp_path: Path, monkeypatch) -> None:
+    """A missing memctl (or any maintenance failure) is logged, not raised out of the cycle."""
+    monkeypatch.setenv("NIGHT_SHIFT_DB_PATH", str(tmp_path / "night_shift.db"))
+    monkeypatch.setenv("NIGHT_SHIFT_RUNS_DIR", str(tmp_path / "runs"))
+    cfg = NightShiftConfig.from_env(root=tmp_path).with_provider("ollama")
+    init_db(cfg.db_path)
+
+    def boom(*_a, **_kw):
+        raise FileNotFoundError(2, "No such file or directory", "memctl")
+
+    monkeypatch.setattr("night_shift.endurance.run_daily_memory_consolidation", boom)
+    monkeypatch.setattr(
+        "night_shift.endurance.run_openminion_doctor",
+        lambda *a, **kw: {"ok": True, "counts": {"ok": 23, "warn": 3, "fail": 0}},
+    )
+    sup_cfg = SupervisorConfig(
+        duration_minutes=0.0,
+        collect_interval_seconds=0.0,
+        diag_interval_seconds=0.0,
+        max_cycles=1,
+        morning_hour_local=0,
+        use_model_for_reports=False,
+        consolidate_memory_daily=True,
+    )
+    with _fixture_client() as client:
+        summary = run_supervisor(
+            cfg,
+            sup_cfg=sup_cfg,
+            home_root=tmp_path,
+            db_path=cfg.db_path,
+            http_client=client,
+            sleep_fn=lambda _: None,
+        )
+    assert summary["event_counts"].get("report", 0) == 1
+    assert summary["event_counts"].get("restart", 0) == 0
+    assert summary["event_counts"].get("memory_consolidate", 0) == 1
+    events = [
+        json.loads(line)
+        for f in (tmp_path / "runs").rglob("events.jsonl")
+        for line in f.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    mem = [e for e in events if e["event_type"] == "memory_consolidate"][0]
+    assert mem["ok"] is False
+    assert mem["reason_code"].startswith("FileNotFoundError")

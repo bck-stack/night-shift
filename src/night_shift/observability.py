@@ -84,7 +84,7 @@ def classify_event(event_type: str, payload: dict[str, Any]) -> str | None:
         return "warning"
     if event_type == "incident_draft":
         return "warning"
-    if event_type == "verifier" and str(payload.get("verdict", "")).lower() in {"blocked", "corrected", "error"}:
+    if event_type == "verifier" and str(payload.get("verdict", "")).lower() in {"blocked", "corrected", "error", "unparsed"}:
         return "warning"
     if event_type in {"memory_consolidate", "kill_switch_audit", "supervisor_start", "supervisor_stop"}:
         return "info"
