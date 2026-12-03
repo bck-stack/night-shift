@@ -42,6 +42,7 @@ from night_shift.storage import (
     update_incident_status,
     utc_now_iso,
 )
+from night_shift.observability import report_event
 from night_shift.watch import run_watch_tick
 
 
@@ -86,6 +87,7 @@ class JsonlRunLogger:
         }
         with self.events_path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(entry, ensure_ascii=True) + "\n")
+        report_event(event_type, payload)
         return entry
 
 

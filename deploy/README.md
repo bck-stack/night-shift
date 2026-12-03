@@ -31,6 +31,8 @@ Always-on systemd deployment for the 7-day Cortensor Night Shift unattended run.
 
 ## Unattended Guarantees
 
+- **Error reporting (optional)**: with `SENTRY_DSN` in `.env`, every run-log entry that is not a plain success (failed collection, restart, incident draft, blocked or corrected report, failed health probe) and every unhandled exception is sent to Sentry (`src/night_shift/observability.py`). Without a DSN nothing is sent.
+
 - **Daily log rotation**: `runs/YYYY-MM-DD/events.jsonl` rolls over automatically at UTC midnight.
 - **Disk cap pruning**: oldest dated `runs/` folders beyond 200 MB are pruned automatically during hourly diagnostics while preserving `sample-soak/`, `openrouter-20-turns/`, and the active day.
 - **Atomic heartbeat & resume**: `runs/heartbeat.json` and `runs/supervisor_state.json` persist across crashes and reboots via atomic `os.replace`.

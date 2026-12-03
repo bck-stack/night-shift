@@ -31,6 +31,7 @@ from night_shift.openminion_ops import (
 from night_shift.status_page import write_status_page
 from night_shift.storage import init_db
 from night_shift.watch import handle_telegram_command
+from night_shift.observability import init_sentry
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -91,6 +92,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     root = args.root.resolve()
     cfg = NightShiftConfig.from_env(root=root)
+    init_sentry()
     init_db(cfg.db_path)
 
     if args.command == "collect":
