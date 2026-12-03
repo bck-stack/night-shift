@@ -1,6 +1,6 @@
 # Cortensor Night Shift
 
-[![CI](https://github.com/bck-stack/cortensor-night-shift/actions/workflows/ci.yml/badge.svg)](https://github.com/bck-stack/cortensor-night-shift/actions/workflows/ci.yml)
+[![CI](https://github.com/bck-stack/night-shift/actions/workflows/ci.yml/badge.svg)](https://github.com/bck-stack/night-shift/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 ## For the Judges
@@ -18,7 +18,7 @@
    cp .env.example .env
    pytest -v
    ```
-   Expected summary: `125 passed` (all collectors, grounding checks, anomaly rules, approval gates, supervisor recovery, verifier subagent, fallback chain, `/watch`, and status page tests run offline against recorded real fixtures and local mock HTTP servers).
+   Expected summary: `129 passed` (all collectors, grounding checks, anomaly rules, approval gates, supervisor recovery, verifier subagent, fallback chain, `/watch`, and status page tests run offline against recorded real fixtures and local mock HTTP servers).
 
 2. **Offline replay of the recorded sample soak (`runs/sample-soak/`, ~37 minutes of 5-minute collection cycles, 61 events)**:
    ```bash

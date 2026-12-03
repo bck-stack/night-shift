@@ -3,7 +3,7 @@
 ## Setup
 
 ```bash
-cd cortensor-night-shift
+cd night-shift
 .venv\Scripts\pytest -v
 ```
 
@@ -19,4 +19,4 @@ cd cortensor-night-shift
    - Walk through `src/night_shift/incidents.py`: anomaly thresholds trigger an OpenMinion `Handoff` to `investigator`, producing an incident note held behind a `@tool(dangerous=True)` approval callback with strict TTL expiry.
 4. **2:15–3:00 — Reproducible Fault Drills & Endurance Replay**
    - Run `.venv\Scripts\night-shift fault-inject --date 2026-12-02-faults` showing all 6 resilience drills (`model_endpoint_outage`, `network_drop`, `mid_turn_restart`, `disk_warning`, `malformed_upstream_json`, `expired_approval`) recover cleanly.
-   - Run `.venv\Scripts\night-shift replay runs\2026-12-02` summarizing multi-cycle live telemetry (`60/60` collections OK, `grounding_ok: true`, `drifts: []`, `restarts: 0`).
+   - Run `.venv\Scripts\night-shift replay runs\sample-soak` summarizing the committed sample soak (`61` events, `53/53` collections OK, `drifts: []`, `restarts: 0`).

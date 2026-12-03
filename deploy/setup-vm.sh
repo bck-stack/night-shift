@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-NIGHT_SHIFT_USER="${NIGHT_SHIFT_USER:-nightshift}"
+NIGHT_SHIFT_USER="${NIGHT_SHIFT_USER:-$(id -un)}"
 NIGHT_SHIFT_HOME="${NIGHT_SHIFT_HOME:-/home/${NIGHT_SHIFT_USER}}"
 REPO_DIR="${NIGHT_SHIFT_REPO_DIR:-${NIGHT_SHIFT_HOME}/night-shift}"
 UV_BIN="${UV_BIN:-${NIGHT_SHIFT_HOME}/.local/bin/uv}"

@@ -4,7 +4,7 @@ Always-on systemd deployment for the 7-day Cortensor Night Shift unattended run.
 
 ## Host layout (defaults overridable via environment variables)
 
-- User: `nightshift`
+- User: `nightshift` (example; `setup-vm.sh` uses the current Linux user unless `NIGHT_SHIFT_USER` is set)
 - Repository path: `/home/nightshift/night-shift`
 - Python / uv: `~/.local/bin/uv` + `.venv` (Python 3.12)
 - Secrets file: `/home/nightshift/night-shift/.env` (`chmod 600`)

@@ -8,7 +8,7 @@ Every claim in `README.md` and `docs/FIELD-REPORT.md` maps directly to a committ
 | --- | --- | --- |
 | Live telemetry from Explorer, Dashboard backend, Portal `/health` | `src/night_shift/collectors.py` | `fixtures/*.json`, `night-shift collect` |
 | Phone-friendly Telegram morning report (`5-8` lines + yesterday diff + incidents) | `src/night_shift/agent.py` | `docs/sample-report.md`, `tests/test_reliability_deep.py::test_phone_report_format_and_telegram_splitting` |
-| Real OpenRouter Gemini 2.5 Flash-Lite 20-turn execution | `scripts/run_openrouter_20_turns.py` | `runs/sample-soak/`, `scripts/run_openrouter_20_turns.py` |
+| Real OpenRouter Gemini 2.5 Flash-Lite 20-turn execution | `scripts/run_openrouter_20_turns.py` | `runs/openrouter-20-turns/`, `scripts/run_openrouter_20_turns.py` |
 | Dual verification (SQLite numeric check + PyClaw Verifier subagent; staged ungrounded test) | `src/night_shift/grounding.py`, `src/night_shift/agent.py` | `runs/sample-soak/verifier_correction_example.json`, `tests/test_reliability_deep.py::test_verifier_subagent_corrects_and_blocks_and_portal_compares` |
 | Multi-provider fallback chain + Portal side-by-side comparison | `src/night_shift/config.py`, `src/night_shift/agent.py` | `tests/test_watch_and_matrix.py::test_config_priority_fallback_chain_and_trust_probe`, `tests/test_watch_and_matrix.py::test_fallback_chain_switches_when_primary_provider_fails` |
 | Anomaly detection + `Handoff` + TTL approval gate + OpenMinion durable approval events | `src/night_shift/incidents.py`, `src/night_shift/openminion_ops.py` | `tests/test_incidents.py`, `tests/test_openminion_lifecycle.py::test_durable_approval_and_kill_switch_audit_survive_restart` |
@@ -20,7 +20,7 @@ Every claim in `README.md` and `docs/FIELD-REPORT.md` maps directly to a committ
 | Per-node operator watch (`/watch`, `/unwatch`, `/status`) backed by live `/all-node-version-summary` + `/leaderboard` | `src/night_shift/watch.py`, `src/night_shift/storage.py` | `docs/SOURCES.md`, `tests/test_watch_and_matrix.py::test_watch_commands_rate_limit_unwatch_and_alerts` |
 | Public static status page (`docs/status/index.html`) | `src/night_shift/status_page.py` | `night-shift status-page --out docs/status`, `docs/status/index.html` |
 | Cortensor Corgent/Bardiel trust-layer availability check | `src/night_shift/agent.py::probe_cortensor_trust_layer` | `night-shift trust-probe` |
-| Automated unit/integration tests in CI (`openminion==0.1.25`) | `.github/workflows/ci.yml`, `tests/*.py` | `pytest -v` (`125 passed`) |
+| Automated unit/integration tests in CI (`openminion==0.1.25`) | `.github/workflows/ci.yml`, `tests/*.py` | `pytest -v` (`129 passed`) |
 
 ## 2. Error, Incomplete Work, and Unexpected Result Handling
 
