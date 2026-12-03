@@ -23,6 +23,11 @@ from night_shift.endurance import (
     run_fault_injection_suite,
     run_supervisor,
 )
+from night_shift.openminion_ops import (
+    fetch_session_timeline,
+    read_kill_switch_audit_records,
+    run_daily_memory_consolidation,
+)
 from night_shift.status_page import write_status_page
 from night_shift.storage import init_db
 from night_shift.watch import handle_telegram_command
@@ -69,6 +74,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("trust-probe", help="Check public Corgent/Bardiel validation endpoints")
     sub.add_parser("cert-report", help="Render 7-day OpenMinion certification evidence summary")
+
+    tl = sub.add_parser("timeline", help="Inspect OpenMinion session timeline JSON")
+    tl.add_argument("session_id")
+    tl.add_argument("--limit", type=int, default=50)
+
+    mc = sub.add_parser("consolidate-memory", help="Run one memctl consolidate cycle and log delta")
+    mc.add_argument("--session-id", required=True)
+    mc.add_argument("--agent-id", default="night-shift")
+    mc.add_argument("--force", action="store_true")
 
     return parser
 
@@ -167,6 +181,28 @@ def main(argv: list[str] | None = None) -> int:
         cert = build_certification_evidence(runs_dir=cfg.runs_dir, db_path=cfg.db_path)
         print(json.dumps(cert, indent=2))
         return 0
+
+    if args.command == "timeline":
+        tl_payload = fetch_session_timeline(
+            cfg,
+            session_id=args.session_id,
+            home_root=root,
+            limit=args.limit,
+        )
+        print(json.dumps(tl_payload, indent=2))
+        return 0 if tl_payload.get("ok") else 1
+
+    if args.command == "consolidate-memory":
+        mc_res = run_daily_memory_consolidation(
+            cfg,
+            home_root=root,
+            db_path=cfg.db_path,
+            session_id=args.session_id,
+            agent_id=args.agent_id,
+            force=args.force,
+        )
+        print(json.dumps(mc_res, indent=2))
+        return 0 if mc_res.get("ok") else 1
 
     return 1
 

@@ -16,6 +16,7 @@ from openminion import APIRuntime, Agent, tool
 from night_shift.collectors import CollectorResult, run_all_collectors
 from night_shift.config import NightShiftConfig
 from night_shift.grounding import GroundingResult, verify_report_grounding
+from night_shift.openminion_ops import capture_and_store_session_timeline
 from night_shift.storage import (
     compute_metric_baseline,
     get_last_report,
@@ -123,6 +124,7 @@ class MorningReportOutcome:
     portal_comparison: PortalComparisonOutcome | None = None
     fallback_switches: int = 0
     fallback_chain: list[dict[str, Any]] = field(default_factory=list)
+    timeline_excerpt: dict[str, Any] | None = None
 
 
 def extract_agent_telemetry(
@@ -789,6 +791,18 @@ def generate_morning_report(
                 client=telegram_client,
             )
 
+        timeline_excerpt: dict[str, Any] | None = None
+        if active_runtime is not None:
+            timeline_excerpt = capture_and_store_session_timeline(
+                config,
+                db_path=target_db,
+                session_id=session_id,
+                workflow="morning_report",
+                home_root=home_root or Path.cwd(),
+                reference_id=report_date,
+                runtime=active_runtime,
+            )
+
         save_report(
             target_db,
             created_at=utc_now_iso(),
@@ -806,6 +820,7 @@ def generate_morning_report(
                 "fallback_switches": fallback_switches,
                 "fallback_chain": fallback_chain_log,
                 "portal_comparison": portal_cmp.__dict__ if portal_cmp else None,
+                "timeline_closure": timeline_excerpt.get("turn_closure") if timeline_excerpt else None,
             },
             delivered=bool(delivery and delivery.ok),
             delivery_target=config.telegram_chat_id if (delivery and delivery.ok) else None,
@@ -836,6 +851,7 @@ def generate_morning_report(
         portal_comparison=portal_cmp,
         fallback_switches=fallback_switches,
         fallback_chain=fallback_chain_log,
+        timeline_excerpt=timeline_excerpt,
     )
 
 

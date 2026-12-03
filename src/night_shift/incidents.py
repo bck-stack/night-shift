@@ -15,6 +15,11 @@ from openminion import APIRuntime, Agent, Handoff, tool
 
 from night_shift.collectors import CollectorResult
 from night_shift.config import NightShiftConfig
+from night_shift.openminion_ops import (
+    capture_and_store_session_timeline,
+    record_durable_approval_requested,
+    record_durable_approval_resolved,
+)
 from night_shift.storage import (
     compute_metric_baseline,
     connect_db,
@@ -202,6 +207,8 @@ def draft_incident_note(
     *,
     db_path: Path,
     runtime: APIRuntime | None = None,
+    config: NightShiftConfig | None = None,
+    home_root: Path | None = None,
     ttl_minutes: int = 60,
     now_utc: datetime | None = None,
 ) -> IncidentDraft:
@@ -210,6 +217,8 @@ def draft_incident_note(
     created_dt = now_utc or datetime.now(timezone.utc)
     expires_dt = created_dt + timedelta(minutes=ttl_minutes)
     incident_id = f"inc-{created_dt.strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:6]}"
+    rt_root = home_root or db_path.parent
+    cfg = config or NightShiftConfig.from_env(root=rt_root)
 
     note_text = ""
     if runtime is not None:
@@ -222,6 +231,15 @@ def draft_incident_note(
         )
         res = investigator.run(prompt, session_id=f"inv-{incident_id}", timeout_seconds=90.0)
         note_text = res.text.strip()
+        capture_and_store_session_timeline(
+            cfg,
+            db_path=db_path,
+            session_id=f"inv-{incident_id}",
+            workflow="incident_investigation",
+            home_root=rt_root,
+            reference_id=incident_id,
+            runtime=runtime,
+        )
 
     if not note_text:
         baseline_str = (
@@ -248,6 +266,15 @@ def draft_incident_note(
         draft_note=note_text,
         status="pending_approval",
     )
+    if runtime is not None:
+        record_durable_approval_requested(
+            runtime,
+            session_id=f"approve-{incident_id}",
+            incident_id=incident_id,
+            consent_preview=note_text,
+            requested_at=created_dt.isoformat(),
+            expires_at=expires_dt.isoformat(),
+        )
     return IncidentDraft(
         incident_id=incident_id,
         signal=signal,
@@ -266,11 +293,45 @@ def request_incident_publication_approval(
     approval_callback: ApprovalCallback | None = None,
     telegram_client: httpx.Client | None = None,
     now_utc: datetime | None = None,
+    home_root: Path | None = None,
 ) -> dict[str, Any]:
     """Gate public Telegram incident posting behind expiry check and OpenMinion approval."""
     target_db = db_path or config.db_path
+    rt_root = home_root or target_db.parent
     current_dt = now_utc or datetime.now(timezone.utc)
     now_iso = current_dt.isoformat()
+    approve_session_id = f"approve-{incident_id}"
+
+    def _finalize_durable(decision: str | None, outcome: str, resolved_at: str, inc_row: dict[str, Any]) -> None:
+        if runtime is None:
+            return
+        if runtime.sessions.get_session(approve_session_id) is None:
+            record_durable_approval_requested(
+                runtime,
+                session_id=approve_session_id,
+                incident_id=incident_id,
+                consent_preview=inc_row["draft_note"],
+                requested_at=str(inc_row.get("created_at") or resolved_at),
+                expires_at=str(inc_row.get("expires_at") or resolved_at),
+            )
+        record_durable_approval_resolved(
+            runtime,
+            session_id=approve_session_id,
+            incident_id=incident_id,
+            consent_preview=inc_row["draft_note"],
+            decision=decision,
+            outcome=outcome,
+            resolved_at=resolved_at,
+        )
+        capture_and_store_session_timeline(
+            config,
+            db_path=target_db,
+            session_id=approve_session_id,
+            workflow="incident_approval",
+            home_root=rt_root,
+            reference_id=incident_id,
+            runtime=runtime,
+        )
 
     expired = expire_stale_incidents(target_db, now_iso=now_iso)
     matches = [inc for inc in list_incidents(target_db) if inc["id"] == incident_id]
@@ -278,6 +339,7 @@ def request_incident_publication_approval(
         return {"ok": False, "status": "not_found", "incident_id": incident_id}
     inc = matches[0]
     if inc["status"] == "expired" or incident_id in expired:
+        _finalize_durable(None, "expired", now_iso, inc)
         return {
             "ok": False,
             "status": "expired",
@@ -328,7 +390,7 @@ def request_incident_publication_approval(
         try:
             publisher.run(
                 f"Call publish_incident_note for incident {incident_id} with text:\n{inc['draft_note']}",
-                session_id=f"approve-{incident_id}",
+                session_id=approve_session_id,
                 approval_callback=approval_callback,
                 timeout_seconds=60.0,
             )
@@ -340,6 +402,7 @@ def request_incident_publication_approval(
                 decided_at=now_iso,
                 decision_reason=f"approval_denied_or_error: {type(exc).__name__}",
             )
+            _finalize_durable("deny", "denied", now_iso, inc)
             return {
                 "ok": False,
                 "status": "rejected",
@@ -394,6 +457,7 @@ def request_incident_publication_approval(
             decided_at=now_iso,
             decision_reason="approval_not_granted",
         )
+        _finalize_durable("deny", "denied", now_iso, inc)
         return {
             "ok": False,
             "status": "rejected",
@@ -403,13 +467,15 @@ def request_incident_publication_approval(
 
     delivery: TelegramDeliveryResult = published_result["delivery"]
     final_status = "approved_sent" if delivery.ok else f"approved_{delivery.status}"
+    resolved_ts = utc_now_iso()
     update_incident_status(
         target_db,
         incident_id,
         status=final_status,
-        decided_at=utc_now_iso(),
+        decided_at=resolved_ts,
         decision_reason="human_approved",
     )
+    _finalize_durable("allow_once", "applied", resolved_ts, inc)
     return {
         "ok": True,
         "status": final_status,
