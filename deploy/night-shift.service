@@ -13,7 +13,7 @@ ExecStart=/home/nightshift/night-shift/.venv/bin/night-shift --root /home/nights
 Restart=always
 RestartSec=10
 MemoryMax=700M
-OOMPolicy=restart
+OOMPolicy=kill
 StandardOutput=journal
 StandardError=journal
 
