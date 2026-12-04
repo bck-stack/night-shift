@@ -3,16 +3,20 @@
 [![CI](https://github.com/bck-stack/night-shift/actions/workflows/ci.yml/badge.svg)](https://github.com/bck-stack/night-shift/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
+Night Shift is a PyClaw (OpenMinion) agent that has watched the Cortensor network unattended since 3 Dec 2026. Every 15 minutes it records the explorer, dashboard and Portal signals; every morning it posts a short report to a public Telegram channel, and no number reaches the channel unless it matches the stored data. It is also a field report on running an OpenMinion agent for 7 days without a human: what held up, what broke, and the fixes we sent upstream.
+
+**Live run (VM, as of 4 Dec 2026 16:41 UTC):** 846 collections in 141 cycles, 1 failed (an upstream slowdown, see [FIELD-REPORT item 10](docs/FIELD-REPORT.md#found-in-the-second-days-report-and-logs-4-dec-2026)); 2 morning reports delivered; 0 unplanned process restarts and 1 in-loop recovery (3 Dec, [item 1](docs/FIELD-REPORT.md#found-in-our-own-code-on-the-first-vm-morning-3-dec-2026)). Every process start is listed in the [field report](docs/FIELD-REPORT.md#process-starts-on-the-vm-all-planned).
+
 ## For the Judges
 
 - **What it is**: An autonomous **PyClaw (`openminion==0.1.25`)** operations monitor for the Cortensor network that collects 15-minute telemetry into SQLite, verifies morning digests twice before posting to Telegram ([`t.me/cortensor_night_shift`](https://t.me/cortensor_night_shift)), triages anomalies via an `investigator` handoff behind a human approval gate, and watches individual miner nodes via `/watch <address>`.
 - **Live channels & status**: Telegram digest channel ([`t.me/cortensor_night_shift`](https://t.me/cortensor_night_shift)) and public status page, republished every hour from the running VM: https://bck-stack.github.io/night-shift/status/ (generator: `night-shift status-page --out docs/status`, publisher: [`deploy/publish-status.sh`](deploy/publish-status.sh)).
-- **Upstream contributions**: two PyClaw (`openminion`) bugs found while building Night Shift were filed, confirmed by a maintainer and fixed in pull requests: `memctl consolidate` needed a model key even with nothing to do ([issue #969](https://github.com/openminion/openminion/issues/969), [PR #982](https://github.com/openminion/openminion/pull/982)), and the `--demo` help promised a behaviour `run` does not have ([issue #968](https://github.com/openminion/openminion/issues/968), [PR #983](https://github.com/openminion/openminion/pull/983)). Details in [`docs/FIELD-REPORT.md`](docs/FIELD-REPORT.md#bugs-found).
+- **Upstream contributions**: two PyClaw (`openminion`) bugs found while building Night Shift were filed and confirmed by a maintainer, and fix pull requests are open for review: `memctl consolidate` needed a model key even with nothing to do ([issue #969](https://github.com/openminion/openminion/issues/969), [PR #982](https://github.com/openminion/openminion/pull/982)), and the `--demo` help promised a behaviour `run` does not have ([issue #968](https://github.com/openminion/openminion/issues/968), [PR #983](https://github.com/openminion/openminion/pull/983)). Details in [`docs/FIELD-REPORT.md`](docs/FIELD-REPORT.md#bugs-found).
 - **Portal status (honest)**: Cortensor Portal (`https://api.cortensor.app/v1`) and side-by-side latency comparison are wired and tested with mocks behind `CORTENSOR_API_KEY`; live multi-turn runs currently use OpenRouter (configured via `OPENROUTER_MODEL`, tested with Gemini 2.5 Flash-Lite) with automatic fallback until Portal API key provisioning completes.
 
-### How to Test in 2 Minutes
+### How to Test in a Few Minutes
 
-1. **Install and run the test suite (no API keys required)**:
+1. **Install and run the test suite (no API keys required; the suite takes about 2 minutes)**:
    ```bash
    uv venv --python 3.12
    uv pip install -e ".[dev]"
@@ -41,11 +45,21 @@
 
 ---
 
+## OpenMinion SDK Workflow
+
+1. **Deterministic collection**: plain Python collectors (`collectors.py`) run every 15 minutes and store raw numbers in SQLite (`storage.py`). Routine telemetry never costs a model call.
+2. **Agent turns only where a model helps**: `Agent.run` writes the morning digest, an `investigator` handoff triages anomalies, and a read-only `verifier` subagent audits the digest. Providers fail over Portal -> OpenRouter primary -> OpenRouter backup -> Ollama -> deterministic report.
+3. **Two checks before anything is posted**: every number in a draft must match stored data (`verify_report_grounding`), and the verifier must answer `APPROVED` or `CORRECTED`; otherwise the deterministic report built from the same numbers is sent.
+4. **Human approval for incident notes**: the publishing tool is `@tool(dangerous=True)`; notes wait for `approval_callback` and expire on a UTC deadline.
+5. **Memory and maintenance**: each delivered report is stored as a fact in the `agent:night-shift` memory scope and read back the next morning; `memctl consolidate` runs daily, `openminion doctor --json` hourly.
+
+The **Building Blocks Tested** and **What We Learned** notes are in [`docs/FIELD-REPORT.md`](docs/FIELD-REPORT.md#building-blocks-tested).
+
 ## Architecture & Core Capabilities
 
 1. **Deterministic Signal Collection (`collectors.py`, `storage.py`)**: Polls Cortensor Explorer (`explorer.cortensor.network/api/v2/stats`, `/blocks`), compact Dashboard endpoints (`db-be-mainnet1.cortensor.network/active-nodes-count`, `/active-nodes-stats`, `/all-node-version-summary`), and Cortensor Portal `/health`, storing raw JSON snapshots and rolling baselines in SQLite. See [`docs/SOURCES.md`](docs/SOURCES.md).
 2. **Dual-Verified Telegram Morning Digest (`agent.py`, `grounding.py`, `telegram.py`)**: Summarizes daily changes against 7-day rolling baselines and OpenMinion memory continuity, checks every number against SQLite (`verify_report_grounding`), and audits the draft with a read-only `verifier` PyClaw subagent before sending.
-3. **Staged Verifier Check (and Multi-Day Run Slot)**: In [`runs/sample-soak/verifier_correction_example.json`](runs/sample-soak/verifier_correction_example.json), a deliberately ungrounded draft (`"Active nodes surged to 450 online with 99.8% uptime. Portal latency improved 40% overnight."`) was fed to the verifier subagent as a staged test; the subagent refused the fabricated conditions (`verdict: "blocked"`, `corrected: false`, `llm_calls_count: 1`), so the draft never reached Telegram. Model text is sent only after an explicit `APPROVED`/`CORRECTED` verdict with every number grounded; otherwise the deterministic report built from the same stored numbers goes out (see FIELD-REPORT, 3 Dec). A `real_run_occurrence` slot is reserved for any genuine rewrite during the multi-day host soak.
+3. **Staged Verifier Check (and Multi-Day Run Slot)**: In [`runs/sample-soak/verifier_correction_example.json`](runs/sample-soak/verifier_correction_example.json), a deliberately ungrounded draft (`"Active nodes surged to 450 online with 99.8% uptime. Portal latency improved 40% overnight."`) was fed to the verifier subagent as a staged test; the subagent refused the fabricated conditions (`verdict: "blocked"`, `corrected: false`, `llm_calls_count: 1`), so the draft never reached Telegram. Model text is sent only after an explicit `APPROVED`/`CORRECTED` verdict with every number grounded; otherwise the deterministic report built from the same stored numbers goes out (see FIELD-REPORT, 3 Dec).
 4. **Provider Fallback Chain & Portal Side-by-Side Comparison (`config.py`, `agent.py`)**: Automatically fails over across `cortensor-portal` (when keyed) -> `openrouter` primary (`OPENROUTER_MODEL`) -> `openrouter` backup -> local `ollama` -> deterministic grounded formatter. When `CORTENSOR_API_KEY` is configured, every Nth report runs a side-by-side Portal latency/grounding check and logs `Portal requests served this week` to the status page.
 5. **Human-Gated Incident Investigation (`incidents.py`)**: Flags Portal downtime, active-node drops (`>30%` below rolling mean), block-time spikes (`>2x` baseline), and multi-collector outages; delegates triage to `investigator` via OpenMinion `Handoff`; and gates public alerts behind `@tool(dangerous=True)` + `approval_callback` with strict UTC TTL expiry.
 6. **Per-Node Operator Watch (`watch.py`)**: Supports `/watch <0xAddress or 64-hex nodeId>`, `/unwatch`, and `/status` in Telegram private chats (capped at 10 addresses per chat, storing only public node addresses and chat IDs). Verified live on `db-be-mainnet1`: `/all-node-version-summary` + `/leaderboard` return HTTP 200 per-node state, while legacy `/stats/node/{address}` returns HTTP 404.
@@ -63,7 +77,7 @@
 
 ## Honest Limits
 
-- **Sample soak duration**: `runs/sample-soak/` contains 61 events spanning ~37 minutes of active 5-minute collection cycles on `2026-12-02` (plus a later staged verifier test), not a multi-day or 24-hour soak. Full 7-day telemetry (`10,080` minutes) is collected by the always-on Linux VM (`deploy/night-shift.service`).
+- **Committed sample vs. live run**: `runs/sample-soak/` (61 events, ~37 minutes on 2 Dec) is the small offline sample that `replay` checks in CI. The 7-day run (3 Dec 08:02 to 10 Dec 08:02 UTC) runs on the always-on Linux VM (`deploy/night-shift.service`); its figures are on the status page and in the field report.
 - **Cortensor Portal key pending**: End-to-end Portal inference and side-by-side Portal vs. OpenRouter latency runs are verified with mocks and ready to run live once `CORTENSOR_API_KEY` is configured.
 - **Public trust-layer `/validate` not open without auth**: Corgent/Bardiel validation requires authenticated router access; local SQLite numeric checks and the `verifier` subagent guard report accuracy in the meantime.
 - **Native OpenMinion `schedule` requires daemon**: In `single-process` mode `APIRuntime.scheduler_readiness()` reports `daemon_unreachable`, so Night Shift runs its own lightweight Python supervisor loop (`night-shift supervise`) to stay within `~145 MB` RSS.
