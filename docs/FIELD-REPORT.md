@@ -116,6 +116,8 @@ Every start is a `supervisor_start` event in `runs/<date>/events.jsonl`. The onl
 | 3 Dec 08:02 | Deploy with error reporting enabled (start of the 7-day window) |
 | 3 Dec 11:30 | Deploy of the first-morning fixes above (`memctl` lookup, `unparsed` verdict, report layout) |
 | 3 Dec 21:25 | Deploy of the code-read fixes above (blocked draft, date masking, incident line, incident and `/watch` repeats) |
+| 4 Dec 16:30 | Deploy of items 9 and 10 (report comparison window, collector retry) |
+| 4 Dec 16:41 | Deploy of items 11 to 13 (memory signatures, Telegram failures, error-report scrubbing) |
 
 ## Behaviours We Had To Design Around (not bugs)
 
