@@ -21,7 +21,8 @@ from night_shift.storage import (
     compute_metric_baseline,
     get_last_report,
     get_latest_metrics,
-    get_previous_day_metrics,
+    get_metrics_as_of,
+    get_previous_report,
     init_db,
     list_incidents,
     save_report,
@@ -351,6 +352,22 @@ def read_previous_memory_summary(
     return None
 
 
+def previous_report_metrics(db_path: Path, *, report_date: str, now_utc: datetime) -> dict[str, float]:
+    """Metric values to compare today's report against.
+
+    "Since yesterday" means since the previous report went out, so the comparison
+    uses the values stored at that report's time. Comparing with the last reading
+    before midnight mixed windows: on 4 Dec it set 19 active nodes (both reports)
+    against an 18 read at 23:55 and announced "1 more active node". Without an
+    earlier report, the values from 24 hours ago are used; with no data that old,
+    the result is empty and the report says it is the first day.
+    """
+    prev_report = get_previous_report(db_path, before_report_date=report_date)
+    if prev_report is not None:
+        return get_metrics_as_of(db_path, at_iso=str(prev_report["created_at"]))
+    return get_metrics_as_of(db_path, at_iso=(now_utc - timedelta(hours=24)).isoformat())
+
+
 def compute_yesterday_deltas(
     flat_metrics: dict[str, float],
     prev_metrics: dict[str, float],
@@ -400,7 +417,7 @@ def format_grounded_fallback_report(
     if blocks is not None and tx_today is not None:
         lines.append(f"- Chain: {int(blocks)} blocks, {int(tx_today)} tx today.")
     if block_ms is not None:
-        lines.append(f"- Block time: {round(block_ms / 1000.0, 2)}s avg.")
+        lines.append(f"- Block time: {round(block_ms / 1000.0, 2):g}s avg.")
     if active_nodes is not None and total_nodes is not None:
         lines.append(f"- Nodes: {int(active_nodes)} active / {int(total_nodes)} registered.")
     if portal_ok is not None:
@@ -649,7 +666,7 @@ def generate_morning_report(
             baselines_summary[key] = b
             extra_values.extend([b["mean"], b["min"], b["max"]])
 
-    prev_metrics = get_previous_day_metrics(target_db, before_iso_date=report_date)
+    prev_metrics = previous_report_metrics(target_db, report_date=report_date, now_utc=local_dt.astimezone(timezone.utc))
     yesterday_line, delta_values = compute_yesterday_deltas(flat_metrics, prev_metrics)
     extra_values.extend(delta_values)
 

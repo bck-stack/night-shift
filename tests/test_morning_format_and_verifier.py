@@ -125,3 +125,100 @@ def test_verifier_prompt_masks_any_report_date(monkeypatch) -> None:
     )
     assert "2027-01-15" not in prompts[0]
     assert "Cortensor Night Shift — <REPORT_DATE>" in prompts[0]
+
+
+def test_template_writes_block_time_like_the_model_does() -> None:
+    body = format_grounded_fallback_report("2026-12-04", dict(METRICS, **{"explorer.average_block_time_ms": 5000.0}))
+    assert "- Block time: 5s avg." in body
+    body = format_grounded_fallback_report("2026-12-04", dict(METRICS, **{"explorer.average_block_time_ms": 6784.0}))
+    assert "- Block time: 6.78s avg." in body
+
+
+def _record_nodes(db_path: Path, at: str, nodes: float, tx_today: float, blocks: float) -> None:
+    from night_shift.storage import record_snapshot
+
+    record_snapshot(
+        db_path,
+        collected_at=at,
+        source="dashboard_active_nodes",
+        endpoint="/active-nodes-count",
+        status_code=200,
+        latency_ms=10.0,
+        ok=True,
+        metrics={
+            "dashboard.active_nodes_5m": nodes,
+            "explorer.transactions_today": tx_today,
+            "explorer.total_blocks": blocks,
+        },
+    )
+
+
+def test_since_yesterday_compares_with_the_previous_report_not_midnight(tmp_path: Path) -> None:
+    """Field case 4 Dec 2026: 19 active nodes at both 09:00 reports, 18 at 23:55 in between."""
+    from datetime import datetime, timezone
+
+    from night_shift.agent import compute_yesterday_deltas, previous_report_metrics
+    from night_shift.storage import init_db, save_report
+
+    db = tmp_path / "ns.db"
+    init_db(db)
+    _record_nodes(db, "2026-12-03T09:02:28+00:00", 19.0, 37380.0, 3133000.0)
+    save_report(db, created_at="2026-12-03T09:02:42+00:00", report_date="2026-12-03", body="x",
+                grounding_ok=True, grounding_details={}, delivered=True)
+    _record_nodes(db, "2026-12-03T23:55:54+00:00", 18.0, 36100.0, 3143000.0)
+    _record_nodes(db, "2026-12-04T09:14:22+00:00", 19.0, 36996.0, 3150413.0)
+
+    prev = previous_report_metrics(db, report_date="2026-12-04",
+                                   now_utc=datetime(2026, 12, 4, 9, 14, 30, tzinfo=timezone.utc))
+    line, _ = compute_yesterday_deltas(
+        {"dashboard.active_nodes_5m": 19.0, "explorer.transactions_today": 36996.0, "explorer.total_blocks": 3150413.0},
+        prev,
+    )
+    assert prev["dashboard.active_nodes_5m"] == 19.0
+    assert "active nodes 0" in line
+    assert "tx today -384" in line
+    assert "blocks +17413" in line
+
+
+def test_since_yesterday_without_a_previous_report_uses_24_hours_ago(tmp_path: Path) -> None:
+    from datetime import datetime, timezone
+
+    from night_shift.agent import compute_yesterday_deltas, previous_report_metrics
+    from night_shift.storage import init_db
+
+    db = tmp_path / "ns.db"
+    init_db(db)
+    _record_nodes(db, "2026-12-03T08:50:00+00:00", 17.0, 30000.0, 3000000.0)
+    _record_nodes(db, "2026-12-03T23:55:00+00:00", 25.0, 31000.0, 3010000.0)
+    prev = previous_report_metrics(db, report_date="2026-12-04",
+                                   now_utc=datetime(2026, 12, 4, 9, 0, tzinfo=timezone.utc))
+    assert prev["dashboard.active_nodes_5m"] == 17.0
+    line, _ = compute_yesterday_deltas({"dashboard.active_nodes_5m": 19.0}, prev)
+    assert "active nodes +2" in line
+
+
+def test_first_day_on_a_fresh_database_says_baseline(tmp_path: Path) -> None:
+    """Field case 3 Dec 2026: the VM's first reading was 06:37, so 09:00 had nothing older."""
+    from datetime import datetime, timezone
+
+    from night_shift.agent import compute_yesterday_deltas, previous_report_metrics
+    from night_shift.storage import init_db
+
+    db = tmp_path / "ns.db"
+    init_db(db)
+    _record_nodes(db, "2026-12-03T06:37:27+00:00", 19.0, 37000.0, 3130000.0)
+    prev = previous_report_metrics(db, report_date="2026-12-03",
+                                   now_utc=datetime(2026, 12, 3, 9, 2, tzinfo=timezone.utc))
+    assert prev == {}
+    line, _ = compute_yesterday_deltas({"dashboard.active_nodes_5m": 19.0}, prev)
+    assert line == "What changed since yesterday: Baseline day (first recorded run)."
+
+
+def test_metrics_as_of_treats_z_and_offset_as_the_same_instant(tmp_path: Path) -> None:
+    from night_shift.storage import get_metrics_as_of, init_db
+
+    db = tmp_path / "ns.db"
+    init_db(db)
+    _record_nodes(db, "2026-12-01T12:00:00Z", 18.0, 1.0, 100.0)
+    assert get_metrics_as_of(db, at_iso="2026-12-01T12:00:00+00:00")["dashboard.active_nodes_5m"] == 18.0
+    assert get_metrics_as_of(db, at_iso="2026-12-01T11:59:59+00:00") == {}

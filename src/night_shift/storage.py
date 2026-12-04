@@ -400,11 +400,11 @@ def save_diagnostic(
         return int(cur.lastrowid)
 
 
-def get_previous_day_metrics(
-    db_path: Path, *, before_iso_date: str
-) -> dict[str, float]:
-    """Return the latest stored metric values strictly prior to YYYY-MM-DD."""
-    cutoff = f"{before_iso_date}T00:00:00"
+def get_metrics_as_of(db_path: Path, *, at_iso: str) -> dict[str, float]:
+    """Return each metric's latest stored value collected at or before at_iso.
+
+    Compared as instants, not strings: "...12:00:00Z" and "...12:00:00+00:00" are the same time.
+    """
     with connect_db(db_path) as conn:
         rows = conn.execute(
             """
@@ -413,13 +413,23 @@ def get_previous_day_metrics(
             INNER JOIN (
                 SELECT metric_name, MAX(id) AS max_id
                 FROM metrics
-                WHERE collected_at < ?
+                WHERE julianday(collected_at) <= julianday(?)
                 GROUP BY metric_name
             ) prev ON prev.max_id = m.id
             """,
-            (cutoff,),
+            (at_iso,),
         ).fetchall()
     return {str(r["metric_name"]): float(r["metric_value"]) for r in rows}
+
+
+def get_previous_report(db_path: Path, *, before_report_date: str) -> dict[str, Any] | None:
+    """Return the newest stored report for a date before before_report_date (YYYY-MM-DD)."""
+    with connect_db(db_path) as conn:
+        row = conn.execute(
+            "SELECT * FROM reports WHERE report_date < ? ORDER BY report_date DESC, id DESC LIMIT 1",
+            (before_report_date,),
+        ).fetchone()
+    return dict(row) if row else None
 
 
 def get_recent_reports(db_path: Path, *, limit: int = 10) -> list[dict[str, Any]]:

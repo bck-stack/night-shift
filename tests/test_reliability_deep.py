@@ -49,7 +49,7 @@ from night_shift.incidents import (
     draft_incident_note,
     request_incident_publication_approval,
 )
-from night_shift.storage import get_previous_day_metrics, init_db, record_snapshot
+from night_shift.storage import get_metrics_as_of, init_db, record_snapshot
 from night_shift.telegram import split_telegram_message
 
 
@@ -387,7 +387,7 @@ def test_phone_report_format_and_telegram_splitting(tmp_path: Path) -> None:
         ok=True,
         metrics={"explorer.total_blocks": 100.0, "dashboard.active_nodes_5m": 18.0},
     )
-    prev = get_previous_day_metrics(db_path, before_iso_date="2026-12-02")
+    prev = get_metrics_as_of(db_path, at_iso="2026-12-02T00:00:00")
     y_line, vals = compute_yesterday_deltas(
         {"explorer.total_blocks": 150.0, "dashboard.active_nodes_5m": 20.0},
         prev,
