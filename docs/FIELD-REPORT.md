@@ -115,6 +115,10 @@ None of these had happened on the VM yet (no incidents had been drafted), but ea
 12. **Telegram failures without an exception were silent.** `getUpdates` and `sendMessage` returned quietly on an HTTP error status or an API refusal, and a morning report that did not reach the channel was logged as `delivered: false` without an alert. Both functions now report such failures, and an undelivered report is an error. `getUpdates` (safe to repeat) gets one retry on a transport error; `sendMessage` is retried only when no connection was made, since after that a retry could post the report twice.
 13. **Error reports carried the bot token.** httpx logs every request URL at INFO, Telegram puts the bot token in the URL path, and Sentry attaches recent log lines to each event, so 7 of 14 Night Shift events held the token. Events are now scrubbed by secret value and by token pattern before they leave the process, frame variables are not sent, and httpx URL logging is at WARNING.
 
+### Cortensor Portal, measured before switching it on (4 Dec 2026, ~23:05 UTC)
+
+A Portal key arrived on the evening of 4 Dec. Before changing the running agent we measured the Portal models on a report-sized prompt (6-line report from fixed numbers, `max_tokens` 250): `gemma4` answered in 39.0 s, `oss-20b` in 48.6 s, and `qwen` had not answered after 150 s. A full local report run with Portal as the primary provider (`oss-20b`, real prompt of ~4,300 characters) did not finish its draft or its verifier turn inside the 90 s turn limit, so the grounded deterministic report would have gone out instead of a model-written one. We therefore kept OpenRouter as the drafting provider and added Portal as a side-by-side run on every report (`PORTAL_COMPARE_INTERVAL=1`, model `gemma4`): the channel keeps its model-written report, and each morning adds one real Portal latency and grounding measurement to the log.
+
 ### Process starts on the VM (all planned)
 
 Every start is a `supervisor_start` event in `runs/<date>/events.jsonl`. The only automatic restart by systemd was the deliberate `kill -9` test; its counter (`NRestarts`) has read `0` after every deploy since.
@@ -128,6 +132,7 @@ Every start is a `supervisor_start` event in `runs/<date>/events.jsonl`. The onl
 | 3 Dec 21:25 | Deploy of the code-read fixes above (blocked draft, date masking, incident line, incident and `/watch` repeats) |
 | 4 Dec 16:30 | Deploy of items 9 and 10 (report comparison window, collector retry) |
 | 4 Dec 16:41 | Deploy of items 11 to 13 (memory signatures, Telegram failures, error-report scrubbing) |
+| 4 Dec 23:11 | Cortensor Portal key added. OpenRouter keeps drafting the report; every morning report now also runs the same prompt on Portal (`gemma4`) side by side and logs its latency and grounding |
 
 ## Behaviours We Had To Design Around (not bugs)
 

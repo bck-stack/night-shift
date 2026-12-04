@@ -7,4 +7,4 @@
 - Automated test suite: `pytest -v` (164 unit/integration tests covering collectors, grounding, anomalies, approvals, supervisor recovery, verifier subagent, fallback chain, `/watch`, and static status page)
 - Real OpenRouter 20-turn benchmark, grounded morning report, fault-injection drills (`6/6`), and ~37-minute sample soak (`61` events) archived under `runs/sample-soak/` and `runs/openrouter-20-turns/`
 - Systemd unit (`deploy/night-shift.service`, `MemoryMax=700M`) and idempotent setup (`deploy/setup-vm.sh`) running on the host
-- Portal inference: code & side-by-side comparison ready behind `CORTENSOR_API_KEY` (pending API key provisioning)
+- Portal inference: live since 4 Dec 2026 23:11 UTC as a side-by-side run on every morning report (`gemma4`); OpenRouter drafts the posted report because Portal latency (39–49 s for a short report) does not yet fit the 90 s turn limit
