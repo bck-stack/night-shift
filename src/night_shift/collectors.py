@@ -25,27 +25,49 @@ class CollectorResult:
     error: str | None
     metrics: dict[str, float]
     raw_summary: dict[str, Any]
+    # First-attempt transport error that the one retry recovered from. Kept so a
+    # recovered blip still reaches the run log and Sentry (as a warning).
+    transient_error: str | None = None
+
+
+# Transport-level failures that a public endpoint recovers from within seconds
+# (one slow read, a dropped connection). One retry keeps a single blip from
+# being recorded as a failed collection; a real outage still fails both tries.
+_TRANSIENT_ERRORS = (httpx.TimeoutException, httpx.ConnectError, httpx.RemoteProtocolError)
+TRANSIENT_RETRY_DELAY_SECONDS = 2.0
 
 
 def _fetch_json(
     client: httpx.Client, url: str
-) -> tuple[int | None, float, Any | None, str | None]:
+) -> tuple[int | None, float, Any | None, str | None, str | None]:
+    """GET url as JSON. Returns (status, latency_ms, data, error, transient_error).
+
+    transient_error is set when the first try hit a transient transport error and
+    the retry was made; latency covers both tries so slow upstreams stay visible.
+    """
     t0 = time.perf_counter()
+    transient_error: str | None = None
     try:
-        response = client.get(url)
+        try:
+            response = client.get(url)
+        except _TRANSIENT_ERRORS as first_exc:
+            capture_handled(first_exc, "collectors.py:transient_first_try")
+            transient_error = f"network_error: {type(first_exc).__name__}: {first_exc}"
+            time.sleep(TRANSIENT_RETRY_DELAY_SECONDS)
+            response = client.get(url)
         latency_ms = (time.perf_counter() - t0) * 1000.0
         if response.status_code >= 400:
-            return response.status_code, latency_ms, None, f"http_{response.status_code}"
+            return response.status_code, latency_ms, None, f"http_{response.status_code}", transient_error
         try:
             data = response.json()
         except ValueError as exc:
             capture_handled(exc, "collectors.py:40")
-            return response.status_code, latency_ms, None, f"malformed_json: {exc}"
-        return response.status_code, latency_ms, data, None
+            return response.status_code, latency_ms, None, f"malformed_json: {exc}", transient_error
+        return response.status_code, latency_ms, data, None, transient_error
     except httpx.HTTPError as exc:
         capture_handled(exc, "collectors.py:43")
         latency_ms = (time.perf_counter() - t0) * 1000.0
-        return None, latency_ms, None, f"network_error: {type(exc).__name__}: {exc}"
+        return None, latency_ms, None, f"network_error: {type(exc).__name__}: {exc}", transient_error
 
 
 def parse_explorer_stats(data: Any) -> dict[str, float]:
@@ -173,7 +195,7 @@ def _run_single(
     parser: Any,
 ) -> CollectorResult:
     collected_at = utc_now_iso()
-    status_code, latency_ms, data, fetch_err = _fetch_json(client, endpoint)
+    status_code, latency_ms, data, fetch_err, transient_err = _fetch_json(client, endpoint)
     if fetch_err is not None:
         record_snapshot(
             db_path,
@@ -197,6 +219,7 @@ def _run_single(
             error=fetch_err,
             metrics={},
             raw_summary={},
+            transient_error=transient_err,
         )
 
     try:
@@ -226,6 +249,7 @@ def _run_single(
             error=err_msg,
             metrics={},
             raw_summary={},
+            transient_error=transient_err,
         )
 
     record_snapshot(
@@ -250,6 +274,7 @@ def _run_single(
         error=None,
         metrics=metrics,
         raw_summary={"metric_count": len(metrics)},
+        transient_error=transient_err,
     )
 
 

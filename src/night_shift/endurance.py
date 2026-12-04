@@ -192,6 +192,7 @@ def replay_run_logs(run_dir: Path, *, db_path: Path | None = None) -> dict[str, 
     collect_latencies: list[float] = []
     collect_ok = 0
     collect_fail = 0
+    collect_recovered = 0
     turn_latencies: list[float] = []
     total_tokens = 0
     provider_errors = 0
@@ -213,6 +214,8 @@ def replay_run_logs(run_dir: Path, *, db_path: Path | None = None) -> dict[str, 
                 collect_ok += 1
             else:
                 collect_fail += 1
+            if ev.get("transient_error"):
+                collect_recovered += 1
             if ev.get("latency_ms") is not None:
                 collect_latencies.append(float(ev["latency_ms"]))
             if isinstance(ev.get("metrics"), dict):
@@ -287,6 +290,7 @@ def replay_run_logs(run_dir: Path, *, db_path: Path | None = None) -> dict[str, 
         "collect": {
             "ok": collect_ok,
             "fail": collect_fail,
+            "recovered_after_retry": collect_recovered,
             "p50_ms": _percentile(collect_latencies, 50),
             "p95_ms": _percentile(collect_latencies, 95),
             "max_ms": round(collect_latencies[-1], 2) if collect_latencies else 0.0,
@@ -694,6 +698,7 @@ def run_supervisor(
                         "status_code": res.status_code,
                         "latency_ms": round(res.latency_ms, 2),
                         "error": res.error,
+                        "transient_error": res.transient_error,
                         "metrics": res.metrics,
                     },
                 )

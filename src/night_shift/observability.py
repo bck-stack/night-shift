@@ -30,6 +30,7 @@ _SAFE_FIELDS = (
     "status_code",
     "latency_ms",
     "error",
+    "transient_error",
     "reason",
     "cycle",
     "incident_id",
@@ -80,6 +81,10 @@ def classify_event(event_type: str, payload: dict[str, Any]) -> str | None:
         return "error"
     if payload.get("grounding_ok") is False or payload.get("doctor_ok") is False:
         return "error"
+    if payload.get("transient_error"):
+        # Recovered on retry: the data was collected, but the upstream blip is a
+        # real signal and must stay visible, one level below a failed collection.
+        return "warning"
     if payload.get("disk_warning") is True:
         return "warning"
     if event_type == "incident_draft":
@@ -97,14 +102,15 @@ def report_event(event_type: str, payload: dict[str, Any]) -> bool:
     if level is None or not _ENABLED or sentry_sdk is None:
         return False
     source = str(payload.get("source") or "")
-    detail = payload.get("error") or payload.get("reason") or payload.get("reason_code") or payload.get("verdict") or ""
+    transient = payload.get("transient_error")
+    detail = payload.get("error") or (f"recovered after retry: {transient}" if transient else "") or payload.get("reason") or payload.get("reason_code") or payload.get("verdict") or ""
     message = f"{event_type}{f' [{source}]' if source else ''}{f': {detail}' if detail else ''}"
     with sentry_sdk.new_scope() as scope:
         scope.set_tag("event_type", event_type)
         if source:
             scope.set_tag("source", source)
         scope.set_context("run_log", {k: payload[k] for k in _SAFE_FIELDS if k in payload})
-        scope.fingerprint = ["night-shift", event_type, source, str(payload.get("error") or payload.get("reason_code") or "")]
+        scope.fingerprint = ["night-shift", event_type, source, str(payload.get("error") or payload.get("reason_code") or ""), "retried" if transient else ""]
         sentry_sdk.capture_message(message[:300], level=level)
     return True
 

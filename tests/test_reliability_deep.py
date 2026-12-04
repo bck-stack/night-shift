@@ -252,13 +252,16 @@ def test_jsonl_daily_rotation_disk_pruning_and_resume(tmp_path: Path) -> None:
     assert load_supervisor_state(runs_dir)["total_cycles"] == 4
 
 
-def test_supervisor_recovers_after_simulated_network_drop(tmp_path: Path) -> None:
+def test_supervisor_recovers_after_simulated_network_drop(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr("night_shift.collectors.TRANSIENT_RETRY_DELAY_SECONDS", 0.0)
     db_path = tmp_path / "night_shift.db"
     cfg = NightShiftConfig.from_env(root=tmp_path)
     cycle_num = {"n": 0}
 
     def handler(req: httpx.Request) -> httpx.Response:
-        if cycle_num["n"] == 1:
+        # Stats GET #1 and its one transient retry (#2) both fall in cycle 1:
+        # the outage lasts the whole cycle, so every source fails even after retrying.
+        if cycle_num["n"] in (1, 2):
             raise httpx.ConnectError("simulated outage", request=req)
         u = str(req.url)
         if u.endswith("/api/v2/stats"):
