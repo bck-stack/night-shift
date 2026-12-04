@@ -394,24 +394,47 @@ def test_fetch_public_node_directory_handles_http_errors(tmp_path: Path) -> None
     assert lb_map == {}
 
 
-def test_memory_continuity_reader_handles_missing_and_records() -> None:
+def test_memory_continuity_round_trip_on_the_real_memory_service(tmp_path, monkeypatch) -> None:
+    """Field case 4 Dec 2026: write_record needs a scope and list() takes ListQueryOptions.
+
+    A fake service with the wrong signature hid this; the test now uses OpenMinion itself.
+    """
     from types import SimpleNamespace
-    from night_shift.agent import read_previous_memory_summary
+
+    from openminion import APIRuntime
+
+    import night_shift.agent as agent_mod
+    from night_shift.agent import read_previous_memory_summary, record_memory_summary
+    from night_shift.config import NightShiftConfig
+
+    captured: list[str] = []
+    monkeypatch.setattr(agent_mod, "capture_handled", lambda exc, where: captured.append(f"{where}: {exc}"))
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key-not-used")
+    cfg = NightShiftConfig.from_env(root=tmp_path)
+    rt = APIRuntime.from_config_path(str(cfg.write_openminion_config(home_root=tmp_path)), home_root=tmp_path)
+    try:
+        assert read_previous_memory_summary(rt) is None
+        for day in ("2026-12-03", "2026-12-04"):
+            assert record_memory_summary(
+                rt,
+                key=f"fact:morning_report_{day}",
+                title=f"Morning report {day}",
+                content={"date": day, "body": "x"},
+            ) is True
+        assert read_previous_memory_summary(rt) == "Morning report 2026-12-04"
+    finally:
+        rt.close()
+    assert captured == []
 
     assert read_previous_memory_summary(None) is None
-
-    class FakeService:
-        def list(self, **_kwargs):
-            return [SimpleNamespace(key="fact:morning_report_2026-12-02", title="Morning report 2026-12-02")]
-
-    fake_rt = SimpleNamespace(resolve_memory_assembly=lambda: SimpleNamespace(service=FakeService()))
-    assert read_previous_memory_summary(fake_rt) == "Morning report 2026-12-02"
 
     def broken():
         raise RuntimeError("boom")
 
     broken_rt = SimpleNamespace(resolve_memory_assembly=broken)
     assert read_previous_memory_summary(broken_rt) is None
+    assert record_memory_summary(broken_rt, key="k", title="t", content={}) is False
+    assert len(captured) == 2
 
 
 def test_render_status_html_empty_and_escapes() -> None:

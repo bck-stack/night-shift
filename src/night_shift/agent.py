@@ -295,6 +295,17 @@ def build_verifier_agent(
     )
 
 
+# Report notes live in the agent's own memory scope, so every run of the
+# night-shift agent (any session) can recall the previous morning's report.
+MEMORY_SCOPE = "agent:night-shift"
+MORNING_REPORT_KEY_PREFIX = "fact:morning_report_"
+
+
+def _memory_service(runtime: APIRuntime) -> Any:
+    assembly = runtime.resolve_memory_assembly()
+    return getattr(assembly, "service", None) or getattr(assembly, "memory_service", None)
+
+
 def record_memory_summary(
     runtime: APIRuntime | None,
     *,
@@ -302,53 +313,55 @@ def record_memory_summary(
     title: str,
     content: dict[str, Any],
 ) -> bool:
-    """Persist qualitative operational state via OpenMinion's memory assembly when available.
+    """Persist qualitative operational state in OpenMinion memory.
 
-    Numeric time-series stay in SQLite because OpenMinion memory_v2 caps facts
+    Numeric time-series stay in SQLite because OpenMinion memory caps facts
     (memory_max_facts=200) and targets semantic recall rather than 15-min rolling series.
+    Returns True only when the record was written; any failure is reported.
     """
     if runtime is None:
         return False
     try:
-        assembly = runtime.resolve_memory_assembly()
-        service = getattr(assembly, "service", None) or getattr(assembly, "memory_service", None)
-        write_fn = getattr(service, "write_record", None) or getattr(service, "upsert_record", None) or getattr(service, "upsert", None)
-        if callable(write_fn):
-            write_fn(
-                record_type="fact",
-                key=key,
-                title=title,
-                content=content,
-            )
-            return True
+        service = _memory_service(runtime)
+        if service is None:
+            raise RuntimeError("OpenMinion memory assembly exposes no memory service")
+        service.write_record(
+            scope=MEMORY_SCOPE,
+            record_type="fact",
+            key=key,
+            title=title,
+            content=content,
+            tags=["morning_report"],
+        )
+        return True
     except Exception as exc:
-        capture_handled(exc, "agent.py:311")
+        capture_handled(exc, "agent.py:record_memory_summary")
         return False
-    return False
 
 
-def read_previous_memory_summary(
-    runtime: APIRuntime | None,
-    *,
-    query: str = "morning_report",
-) -> str | None:
-    """Recall prior qualitative report notes from OpenMinion's memory service when available."""
+def read_previous_memory_summary(runtime: APIRuntime | None) -> str | None:
+    """Recall the title of the newest morning-report note from OpenMinion memory."""
     if runtime is None:
         return None
     try:
-        assembly = runtime.resolve_memory_assembly()
-        service = getattr(assembly, "service", None) or getattr(assembly, "memory_service", None)
-        list_fn = getattr(service, "list", None)
-        if callable(list_fn):
-            records = list_fn(record_type="fact", limit=5)
-            for rec in records or []:
-                rec_key = getattr(rec, "key", None) or (rec.get("key") if isinstance(rec, dict) else "")
-                rec_title = getattr(rec, "title", None) or (rec.get("title") if isinstance(rec, dict) else "")
-                if str(rec_key).startswith("fact:morning_report_") or query in str(rec_title).lower():
-                    return str(rec_title or rec_key)
+        from openminion.modules.memory.interfaces import ListQueryOptions, RecordOrder
+
+        service = _memory_service(runtime)
+        if service is None:
+            raise RuntimeError("OpenMinion memory assembly exposes no memory service")
+        records = service.list(
+            ListQueryOptions(
+                scopes=[MEMORY_SCOPE],
+                types=["fact"],
+                limit=20,
+                order_by=RecordOrder.UPDATED_AT_DESC,
+            )
+        )
+        for rec in records or []:
+            if str(getattr(rec, "key", "") or "").startswith(MORNING_REPORT_KEY_PREFIX):
+                return str(getattr(rec, "title", "") or rec.key)
     except Exception as exc:
-        capture_handled(exc, "agent.py:335")
-        return None
+        capture_handled(exc, "agent.py:read_previous_memory_summary")
     return None
 
 
