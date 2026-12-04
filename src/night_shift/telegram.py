@@ -2,11 +2,20 @@
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from typing import Any
 
 import httpx
-from night_shift.observability import capture_handled
+from night_shift.observability import capture_handled, capture_problem
+
+# getUpdates is safe to repeat (the offset decides what comes back), so any
+# transport blip gets one retry. sendMessage is retried only when no connection
+# was made at all; after that the message may already have been delivered, and a
+# retry could post it twice.
+_POLL_RETRY_ERRORS = (httpx.TimeoutException, httpx.ConnectError, httpx.RemoteProtocolError, httpx.ReadError)
+_SEND_RETRY_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout)
+RETRY_DELAY_SECONDS = 2.0
 
 
 @dataclass(frozen=True)
@@ -45,8 +54,14 @@ def send_telegram_message(
     own_client = client is None
     active_client = client or httpx.Client(timeout=15.0)
     try:
-        resp = active_client.post(url, json=payload)
+        try:
+            resp = active_client.post(url, json=payload)
+        except _SEND_RETRY_ERRORS as first_exc:
+            capture_handled(first_exc, "telegram.py:sendMessage_first_try")
+            time.sleep(RETRY_DELAY_SECONDS)
+            resp = active_client.post(url, json=payload)
         if resp.status_code >= 400:
+            capture_problem(f"telegram sendMessage failed: http {resp.status_code}", "telegram.py:sendMessage_http")
             return TelegramDeliveryResult(
                 ok=False,
                 status="http_error",
@@ -56,6 +71,11 @@ def send_telegram_message(
             )
         data = resp.json()
         if not isinstance(data, dict) or not data.get("ok"):
+            capture_problem(
+                "telegram sendMessage refused: "
+                + str(data.get("description") if isinstance(data, dict) else "invalid_response"),
+                "telegram.py:sendMessage_api",
+            )
             return TelegramDeliveryResult(
                 ok=False,
                 status="api_error",
@@ -73,7 +93,7 @@ def send_telegram_message(
             error=None,
         )
     except (httpx.HTTPError, ValueError) as exc:
-        capture_handled(exc, "telegram.py:74")
+        capture_handled(exc, "telegram.py:sendMessage", level="error")
         return TelegramDeliveryResult(
             ok=False,
             status="network_error",
@@ -125,17 +145,29 @@ def fetch_telegram_updates(
     url = f"https://api.telegram.org/bot{token}/getUpdates"
     own_client = client is None
     active_client = client or httpx.Client(timeout=10.0)
+    params = {"offset": offset, "limit": limit, "timeout": 0}
     try:
-        resp = active_client.get(url, params={"offset": offset, "limit": limit, "timeout": 0})
+        try:
+            resp = active_client.get(url, params=params)
+        except _POLL_RETRY_ERRORS as first_exc:
+            capture_handled(first_exc, "telegram.py:getUpdates_first_try")
+            time.sleep(RETRY_DELAY_SECONDS)
+            resp = active_client.get(url, params=params)
         if resp.status_code >= 400:
+            capture_problem(f"telegram getUpdates failed: http {resp.status_code}", "telegram.py:getUpdates_http")
             return []
         data = resp.json()
         if not isinstance(data, dict) or not data.get("ok"):
+            capture_problem(
+                "telegram getUpdates refused: "
+                + str(data.get("description") if isinstance(data, dict) else "invalid_response"),
+                "telegram.py:getUpdates_api",
+            )
             return []
         result = data.get("result")
         return result if isinstance(result, list) else []
     except (httpx.HTTPError, ValueError) as exc:
-        capture_handled(exc, "telegram.py:135")
+        capture_handled(exc, "telegram.py:getUpdates", level="error")
         return []
     finally:
         if own_client:

@@ -792,6 +792,12 @@ def run_supervisor(
                         "report_date": outcome.report_date,
                         "grounding_ok": outcome.grounding.ok,
                         "delivered": bool(outcome.delivery and outcome.delivery.ok),
+                        "delivery_status": (
+                            outcome.delivery.status
+                            if outcome.delivery
+                            else ("not_sent" if config.telegram_bot_token and config.telegram_chat_id else "skipped_unconfigured")
+                        ),
+                        "error": (outcome.delivery.error if outcome.delivery and not outcome.delivery.ok else None),
                         "fallback_switches": outcome.fallback_switches,
                         "portal_compared": bool(outcome.portal_comparison and outcome.portal_comparison.ran),
                     },
