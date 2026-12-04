@@ -40,3 +40,56 @@ def test_report_event_sends_failures_with_tags(monkeypatch) -> None:
 
 def test_init_sentry_never_starts_inside_tests() -> None:
     assert obs.init_sentry(dsn="https://public@example.invalid/1") is False
+
+
+FAKE_BOT_TOKEN = "1234567890:AAFakeTokenForTestsOnly_abcdefghijklmn"
+
+
+def test_events_are_scrubbed_of_tokens_in_urls_and_env_secrets(monkeypatch) -> None:
+    """Field case 4 Dec 2026: httpx logged getUpdates URLs, so the bot token rode in breadcrumbs."""
+    monkeypatch.setenv("OPENROUTER_API_KEY", "or-key-value-for-tests-1234567890")
+    event = {
+        "message": "collect [explorer_blocks]: network_error",
+        "breadcrumbs": {
+            "values": [
+                {
+                    "category": "httpx",
+                    "message": f'HTTP Request: GET https://api.telegram.org/bot{FAKE_BOT_TOKEN}/getUpdates?offset=1 "HTTP/1.1 200 OK"',
+                }
+            ]
+        },
+        "exception": {"values": [{"type": "RuntimeError", "value": "auth failed for or-key-value-for-tests-1234567890"}]},
+        "extra": {"bare": FAKE_BOT_TOKEN, "count": 3},
+    }
+    out = obs._before_send(event, None)
+    text = str(out)
+    assert FAKE_BOT_TOKEN not in text and "AAFakeToken" not in text
+    assert "or-key-value-for-tests-1234567890" not in text
+    assert "https://api.telegram.org/[Filtered]/getUpdates" in text
+    assert out["extra"]["count"] == 3
+    assert out["message"] == "collect [explorer_blocks]: network_error"
+
+
+def test_init_sentry_drops_frame_variables_and_quiets_url_logging(monkeypatch) -> None:
+    import logging
+
+    captured: dict = {}
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.setattr(obs, "_ENABLED", False)
+    monkeypatch.setattr(sentry_sdk, "init", lambda **kw: captured.update(kw))
+    monkeypatch.setattr(logging.getLogger("httpx"), "level", logging.INFO)
+    try:
+        assert obs.init_sentry(dsn="https://public@example.invalid/1") is True
+    finally:
+        monkeypatch.setattr(obs, "_ENABLED", False)
+    assert captured["include_local_variables"] is False
+    assert captured["before_send"] is obs._before_send
+    assert captured["before_breadcrumb"] is obs._before_breadcrumb
+    assert logging.getLogger("httpx").level == logging.WARNING
+
+
+def test_undelivered_report_is_an_error_unless_telegram_is_not_configured() -> None:
+    assert obs.classify_event("report", {"grounding_ok": True, "delivered": True, "delivery_status": "sent"}) is None
+    assert obs.classify_event("report", {"grounding_ok": True, "delivered": False, "delivery_status": "api_error"}) == "error"
+    assert obs.classify_event("report", {"grounding_ok": True, "delivered": False, "delivery_status": "not_sent"}) == "error"
+    assert obs.classify_event("report", {"grounding_ok": True, "delivered": False, "delivery_status": "skipped_unconfigured"}) is None

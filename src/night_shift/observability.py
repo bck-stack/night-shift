@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from importlib import metadata
 from typing import Any
 
@@ -31,6 +32,8 @@ _SAFE_FIELDS = (
     "latency_ms",
     "error",
     "transient_error",
+    "delivered",
+    "delivery_status",
     "reason",
     "cycle",
     "incident_id",
@@ -46,6 +49,59 @@ _SAFE_FIELDS = (
     "model",
     "reason_code",
 )
+
+
+# Secrets can hide inside other strings: the Telegram Bot API puts the bot token in the
+# request path, and httpx logs every request URL at INFO. Events are therefore scrubbed by
+# value (every secret-looking environment variable) and by pattern before they leave.
+_SECRET_ENV_HINTS = ("KEY", "TOKEN", "SECRET", "PASSWORD", "DSN", "PRIVATE", "SEED", "MNEMONIC")
+_SECRET_PATTERNS = (
+    re.compile(r"bot\d{5,}:[A-Za-z0-9_-]{20,}"),  # Telegram bot token in an API URL
+    re.compile(r"\d{5,}:AA[A-Za-z0-9_-]{30,}"),  # bare Telegram bot token
+    re.compile(r"sk-or-v1-[A-Za-z0-9]{16,}"),
+    re.compile(r"\bsk-[A-Za-z0-9_-]{32,}"),
+)
+_FILTERED = "[Filtered]"
+
+
+def _secret_values() -> list[str]:
+    values = {
+        v.strip()
+        for k, v in os.environ.items()
+        if any(h in k.upper() for h in _SECRET_ENV_HINTS) and len(v.strip()) >= 8
+    }
+    return sorted(values, key=len, reverse=True)
+
+
+def scrub_text(text: str, secrets: list[str] | None = None) -> str:
+    """Replace every known secret value and secret-shaped token in text."""
+    out = text
+    for value in secrets if secrets is not None else _secret_values():
+        if value in out:
+            out = out.replace(value, _FILTERED)
+    for pattern in _SECRET_PATTERNS:
+        out = pattern.sub(_FILTERED, out)
+    return out
+
+
+def scrub_payload(obj: Any, secrets: list[str] | None = None) -> Any:
+    """Recursively scrub strings inside a Sentry event or breadcrumb."""
+    known = secrets if secrets is not None else _secret_values()
+    if isinstance(obj, str):
+        return scrub_text(obj, known)
+    if isinstance(obj, dict):
+        return {k: scrub_payload(v, known) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return type(obj)(scrub_payload(v, known) for v in obj)
+    return obj
+
+
+def _before_send(event: Any, _hint: Any) -> Any:
+    return scrub_payload(event)
+
+
+def _before_breadcrumb(crumb: Any, _hint: Any) -> Any:
+    return scrub_payload(crumb)
 
 
 def init_sentry(*, dsn: str | None = None, environment: str | None = None) -> bool:
@@ -66,9 +122,16 @@ def init_sentry(*, dsn: str | None = None, environment: str | None = None) -> bo
         release=f"night-shift@{version}",
         traces_sample_rate=0.0,
         send_default_pii=False,
+        # Frame variables can hold request URLs and config objects; leave them out.
+        include_local_variables=False,
+        before_send=_before_send,
+        before_breadcrumb=_before_breadcrumb,
         server_name=os.environ.get("SENTRY_SERVER_NAME", "night-shift"),
         integrations=[LoggingIntegration(level=logging.INFO, event_level=logging.WARNING)],
     )
+    # httpx logs full request URLs at INFO, and Telegram URLs carry the bot token.
+    for noisy in ("httpx", "httpcore"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
     _ENABLED = True
     return True
 
@@ -80,6 +143,9 @@ def classify_event(event_type: str, payload: dict[str, Any]) -> str | None:
     if payload.get("ok") is False or payload.get("error"):
         return "error"
     if payload.get("grounding_ok") is False or payload.get("doctor_ok") is False:
+        return "error"
+    if event_type == "report" and payload.get("delivered") is False and payload.get("delivery_status") != "skipped_unconfigured":
+        # A report that did not reach Telegram is a failed morning, even if it was written.
         return "error"
     if payload.get("transient_error"):
         # Recovered on retry: the data was collected, but the upstream blip is a
@@ -115,11 +181,21 @@ def report_event(event_type: str, payload: dict[str, Any]) -> bool:
     return True
 
 
-def capture_handled(exc: BaseException, where: str) -> None:
+def capture_handled(exc: BaseException, where: str, *, level: str = "warning") -> None:
     """Report an exception that the code caught and handled (fallback paths). No-op without a DSN."""
     if not _ENABLED or sentry_sdk is None:
         return
     with sentry_sdk.new_scope() as scope:
         scope.set_tag("caught_at", where)
-        scope.set_level("warning")
+        scope.set_level(level)
         sentry_sdk.capture_exception(exc)
+
+
+def capture_problem(message: str, where: str, *, level: str = "error") -> None:
+    """Report a failure that raised no exception (an HTTP error status, an API refusal)."""
+    if not _ENABLED or sentry_sdk is None:
+        return
+    with sentry_sdk.new_scope() as scope:
+        scope.set_tag("caught_at", where)
+        scope.fingerprint = ["night-shift", "problem", where, message[:120]]
+        sentry_sdk.capture_message(message[:300], level=level)
