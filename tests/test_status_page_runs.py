@@ -131,3 +131,32 @@ def test_charts_plot_seven_days_of_collections_and_mark_deploys(tmp_path: Path) 
     assert "latest 2.1 s" in page
     assert "stroke-dasharray" in page  # the 4 Dec 23:11 deploy
     assert "<polyline" in page and "<script" not in page
+
+
+def test_field_log_from_the_repo_is_shown_newest_first(tmp_path: Path) -> None:
+    from night_shift.status_page import render_status_html
+
+    db = tmp_path / "night_shift.db"
+    init_db(db)
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "field-log.json").write_text(json.dumps({"entries": [
+        {"seen_at": "2026-12-04T16:02Z", "source": "run log", "saw": "Explorer slow <15 s>", "did": "Retry once",
+         "result": "Next cycle normal", "fixed_at": "2026-12-04T16:30Z", "commit": "30d0160"},
+    ]}), encoding="utf-8")
+
+    page = render_status_html(collect_status_data(db_path=db, runs_dir=runs))
+
+    assert "Field log: what went wrong on the live run" in page
+    assert "04 Dec 16:02 UTC · run log" in page
+    assert "Explorer slow &lt;15 s&gt;" in page
+    assert "commit/30d0160" in page
+
+
+def test_the_real_field_log_parses_and_every_entry_is_complete() -> None:
+    path = Path(__file__).resolve().parents[1] / "docs" / "field-log.json"
+    entries = json.loads(path.read_text(encoding="utf-8"))["entries"]
+    assert len(entries) >= 9
+    for e in entries:
+        assert all(e.get(k) for k in ("seen_at", "source", "saw", "did", "result", "fixed_at", "commit"))

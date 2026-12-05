@@ -315,6 +315,7 @@ def collect_status_data(
         "signal_history": signal_history,
         "portal_probe": probe_history,
         "chart_series": chart_series,
+        "field_log": _read_json_if_exists(runs_dir.parent / "docs" / "field-log.json").get("entries") or [],
     }
 
 
@@ -406,6 +407,30 @@ def _render_charts(data: dict[str, Any]) -> str:
       {line_chart_svg(pts("active_nodes"), title="Active Cortensor nodes (5 min)", unit="nodes", now=now, marks=marks, since=since)}
       {line_chart_svg(pts("block_time_s"), title="Average block time", unit="s", now=now, marks=marks, since=since)}
       {scatter_by_series_svg(probe_points, title="Portal answer time per model (daily probe)", now=now, ceiling=150.0, since=since)}
+    </section>"""
+
+
+def _render_field_log(entries: list[dict[str, Any]]) -> str:
+    if not entries:
+        return ""
+    items = ""
+    for e in entries:
+        seen = _parse_ts(e.get("seen_at"))
+        fixed = _parse_ts(e.get("fixed_at"))
+        commit = html.escape(str(e.get("commit") or ""))
+        items += f"""
+      <li>
+        <div class="when mono">{html.escape(seen.strftime('%d %b %H:%M') if seen else '')} UTC · {html.escape(str(e.get('source') or ''))}</div>
+        <p><b>Saw.</b> {html.escape(str(e.get('saw') or ''))}</p>
+        <p><b>Did.</b> {html.escape(str(e.get('did') or ''))}</p>
+        <p><b>Result.</b> {html.escape(str(e.get('result') or ''))} <span class="sub mono">fixed {html.escape(fixed.strftime('%d %b %H:%M') if fixed else '')} UTC · <a href="https://github.com/bck-stack/night-shift/commit/{commit}">{commit}</a></span></p>
+      </li>"""
+    return f"""
+    <section class="card" id="field-log">
+      <h2>Field log: what went wrong on the live run and how it was fixed</h2>
+      <p class="sub">Newest first. Every fix shipped with tests; the full write-up is in docs/FIELD-REPORT.md.</p>
+      <ol class="log">{items}
+      </ol>
     </section>"""
 
 
@@ -533,6 +558,10 @@ def render_status_html(data: dict[str, Any]) -> str:
     .chart svg text {{ font-size:11px; fill:var(--muted); font-family:ui-monospace,Menlo,Consolas,monospace; }}
     .legend {{ display:inline-flex; gap:10px; margin-left:10px; font-weight:400; font-size:0.82rem; }}
     .legend .key::before {{ content:""; display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--c); margin-right:4px; }}
+    .log {{ list-style:none; margin:0; padding:0; }}
+    .log li {{ border-left:3px solid var(--accent); padding:4px 0 4px 14px; margin:0 0 14px; }}
+    .log .when {{ font-size:0.8rem; color:var(--muted); }}
+    .log p {{ margin:4px 0; font-size:0.9rem; }}
     .ok {{ color:var(--accent); }}
     .bad {{ color:#9b1c1c; }}
     .muted {{ color:var(--muted); }}
@@ -562,6 +591,7 @@ def render_status_html(data: dict[str, Any]) -> str:
 
 {_render_charts(data)}
 {_render_portal_probe(data.get("portal_probe") or {})}
+{_render_field_log(list(data.get("field_log") or []))}
 
     <section class="card">
       <h2>7-Day Run Timeline</h2>
