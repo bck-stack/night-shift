@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from night_shift.observability import capture_handled
+from night_shift.portal_probe import load_probe_history
 from night_shift.storage import (
     connect_db,
     get_latest_session_timeline,
@@ -286,6 +287,7 @@ def collect_status_data(
         },
         "memory_consolidations": mem_consolidations,
         "signal_history": signal_history,
+        "portal_probe": load_probe_history(runs_dir),
     }
 
 
@@ -304,6 +306,41 @@ def _render_unattended(u: dict[str, Any]) -> str:
     <section class="banner {state}" id="unattended">
       <div class="headline"><span class="dot"></span>{label} · up {_span(float(u.get('running_hours') or 0))} · {int(u.get('collection_cycles') or 0)} collection cycles · {html.escape(restarts_text)} crash restarts · last collection {html.escape(last_text)}</div>
       <div class="fine">First start {html.escape(since.strftime('%d %b %H:%M UTC') if since else 'n/a')}. Hands-off for {_span(float(u.get('hands_off_hours') or 0))} since the last deploy ({html.escape(hands_off.strftime('%d %b %H:%M UTC') if hands_off else 'n/a')}). Crash restarts are systemd's automatic restarts of the service (NRestarts); every deploy is listed in the field report.</div>
+    </section>"""
+
+
+def _probe_cell(rec: dict[str, Any] | None) -> str:
+    if not rec:
+        return "<td class='mono muted'>—</td>"
+    if rec.get("ok"):
+        mark = "grounded" if rec.get("grounded") else "numbers changed"
+        return f"<td class='mono ok'>{float(rec.get('latency_ms') or 0) / 1000:.1f} s · {mark}</td>"
+    if rec.get("timed_out"):
+        return f"<td class='mono bad'>no answer in {float(rec.get('latency_ms') or 0) / 1000:.0f} s</td>"
+    return f"<td class='mono bad'>{html.escape(str(rec.get('error') or 'failed'))}</td>"
+
+
+def _render_portal_probe(probe: dict[str, Any]) -> str:
+    models = list(probe.get("models") or [])
+    days = list(probe.get("days") or [])
+    head = "".join(f"<th>{html.escape(m)}</th>" for m in models)
+    if days:
+        rows = "".join(
+            f"<tr><td class='mono'>{html.escape(str(d['date']))}</td>"
+            + "".join(_probe_cell((d.get("results") or {}).get(m)) for m in models)
+            + "</tr>"
+            for d in reversed(days)
+        )
+    else:
+        rows = f"<tr><td colspan='{len(models) + 1}'>First probe runs at 10:30 UTC.</td></tr>"
+    return f"""
+    <section class="card" id="portal-health">
+      <h2>Cortensor Portal health (daily probe)</h2>
+      <p class="sub">Once a day every Portal model gets the same one-sentence request with three fixed numbers. Grounded = the answer kept all three numbers. Timeout 150 s.</p>
+      <table>
+        <thead><tr><th>Date (UTC)</th>{head}</tr></thead>
+        <tbody>{rows}</tbody>
+      </table>
     </section>"""
 
 
@@ -424,6 +461,9 @@ def render_status_html(data: dict[str, Any]) -> str:
     .banner .fine {{ font-size:0.84rem; color:var(--muted); margin-top:6px; }}
     .banner .dot {{ display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--accent); margin-right:8px; vertical-align:middle; }}
     .banner.stale .dot {{ background:#9b1c1c; }}
+    .ok {{ color:var(--accent); }}
+    .bad {{ color:#9b1c1c; }}
+    .muted {{ color:var(--muted); }}
     .mono {{ font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-variant-numeric:tabular-nums; }}
   </style>
 </head>
@@ -447,6 +487,8 @@ def render_status_html(data: dict[str, Any]) -> str:
       <h2>Latest Grounded Morning Report ({rep_date})</h2>
       <pre>{rep_body}</pre>
     </section>
+
+{_render_portal_probe(data.get("portal_probe") or {})}
 
     <section class="card">
       <h2>7-Day Run Timeline</h2>
