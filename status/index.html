@@ -28,6 +28,9 @@
     .banner .fine { font-size:0.84rem; color:var(--muted); margin-top:6px; }
     .banner .dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--accent); margin-right:8px; vertical-align:middle; }
     .banner.stale .dot { background:#9b1c1c; }
+    .ok { color:var(--accent); }
+    .bad { color:#9b1c1c; }
+    .muted { color:var(--muted); }
     .mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-variant-numeric:tabular-nums; }
   </style>
 </head>
@@ -35,11 +38,11 @@
   <div class="wrap">
     <header>
       <h1>Cortensor Night Shift — Network Status</h1>
-      <p class="sub">Generated 2026-12-05T08:01:25.677515+00:00 UTC · PyClaw (OpenMinion) unattended monitor</p>
+      <p class="sub">Generated 2026-12-05T08:07:11.342037+00:00 UTC · PyClaw (OpenMinion) unattended monitor</p>
     </header>
 
     <section class="banner live" id="unattended">
-      <div class="headline"><span class="dot"></span>RUNNING · up 2 d 1 h · 202 collection cycles · 0 crash restarts · last collection 07:59 UTC</div>
+      <div class="headline"><span class="dot"></span>RUNNING · up 2 d 2 h · 202 collection cycles · 0 crash restarts · last collection 07:59 UTC</div>
       <div class="fine">First start 03 Dec 06:37 UTC. Hands-off for 9 h since the last deploy (04 Dec 23:11 UTC). Crash restarts are systemd's automatic restarts of the service (NRestarts); every deploy is listed in the field report.</div>
     </section>
     <div class="grid">
@@ -60,6 +63,16 @@
 - Portal: ok, 11 sessions.
 What changed since yesterday: Network has 1 more active node and 384 fewer transactions.
 Incidents: None in the last 24 hours.</pre>
+    </section>
+
+
+    <section class="card" id="portal-health">
+      <h2>Cortensor Portal health (daily probe)</h2>
+      <p class="sub">Once a day every Portal model gets the same one-sentence request with three fixed numbers. Grounded = the answer kept all three numbers. Timeout 150 s.</p>
+      <table>
+        <thead><tr><th>Date (UTC)</th><th>gemma4</th><th>oss-20b</th><th>oss-120b</th><th>qwen</th></tr></thead>
+        <tbody><tr><td colspan='5'>First probe runs at 10:30 UTC.</td></tr></tbody>
+      </table>
     </section>
 
     <section class="card">

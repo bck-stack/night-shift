@@ -1,14 +1,14 @@
 {
-  "generated_at": "2026-12-05T08:01:25.677515+00:00",
+  "generated_at": "2026-12-05T08:07:11.342037+00:00",
   "unattended": {
     "running_since": "2026-12-03T06:37:27.507025+00:00",
-    "running_hours": 49.4,
+    "running_hours": 49.5,
     "hands_off_since": "2026-12-04T23:11:22.328745+00:00",
-    "hands_off_hours": 8.8,
+    "hands_off_hours": 8.9,
     "collection_cycles": 202,
     "automatic_restarts": 0,
     "last_collection_at": "2026-12-05T07:59:24.904212+00:00",
-    "last_collection_age_seconds": 121,
+    "last_collection_age_seconds": 466,
     "stale": false
   },
   "uptime_pct": 99.92,
@@ -4022,5 +4022,15 @@
         "source": "explorer_stats"
       }
     ]
+  },
+  "portal_probe": {
+    "models": [
+      "gemma4",
+      "oss-20b",
+      "oss-120b",
+      "qwen"
+    ],
+    "days": [],
+    "prompt": "You are a network monitor. In one sentence, summarise these readings without changing any number: active nodes 61, average block time 2.1 s, transactions today 1234."
   }
 }
