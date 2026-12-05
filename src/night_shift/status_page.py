@@ -46,10 +46,56 @@ def _read_json_if_exists(path: Path) -> dict[str, Any]:
         return {}
 
 
+STALE_AFTER_SECONDS = 2 * 900 + 300
+
+
+def _parse_ts(value: Any) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def _unattended_summary(
+    *,
+    now: datetime,
+    first_start: datetime | None,
+    last_start: datetime | None,
+    heartbeat: dict[str, Any],
+    sup_state: dict[str, Any],
+    automatic_restarts: int | None,
+) -> dict[str, Any]:
+    """The headline numbers: how long the agent has run without anyone touching it."""
+    last_beat = _parse_ts(heartbeat.get("ts"))
+    beat_age = (now - last_beat).total_seconds() if last_beat else None
+    cycles = int(sup_state.get("total_cycles", 0) or heartbeat.get("cycle", 0) or 0)
+    return {
+        "running_since": first_start.isoformat() if first_start else None,
+        "running_hours": round((now - first_start).total_seconds() / 3600.0, 1) if first_start else 0.0,
+        "hands_off_since": last_start.isoformat() if last_start else None,
+        "hands_off_hours": round((now - last_start).total_seconds() / 3600.0, 1) if last_start else 0.0,
+        "collection_cycles": cycles,
+        "automatic_restarts": automatic_restarts,
+        "last_collection_at": last_beat.isoformat() if last_beat else None,
+        "last_collection_age_seconds": round(beat_age) if beat_age is not None else None,
+        "stale": beat_age is None or beat_age > STALE_AFTER_SECONDS,
+    }
+
+
+def _span(hours: float) -> str:
+    days, rem = divmod(int(round(hours)), 24)
+    return f"{days} d {rem} h" if days else f"{rem} h"
+
+
 def collect_status_data(
     *,
     db_path: Path,
     runs_dir: Path,
+    automatic_restarts: int | None = None,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     """Assemble status metrics, 7-day timeline, provider latency, and Portal workload count."""
     init_db(db_path)
@@ -80,6 +126,9 @@ def collect_status_data(
     provider_latencies: list[float] = []
     restarts_total = 0
     starts_total = 0
+    portal_from_events = 0
+    first_start: datetime | None = None
+    last_start: datetime | None = None
 
     if runs_dir.is_dir():
         # Only dated run folders (YYYY-MM-DD) are part of the run; drill and sample folders are not.
@@ -111,6 +160,11 @@ def collect_status_data(
                     d_restarts += 1
                 elif et == "supervisor_start":
                     d_starts += 1
+                    started = _parse_ts(ev.get("ts"))
+                    if started is not None:
+                        first_start = started if first_start is None else min(first_start, started)
+                        last_start = started if last_start is None else max(last_start, started)
+
                 elif et == "turn" and ev.get("latency_ms") is not None:
                     provider_latencies.append(float(ev["latency_ms"]))
                     if str(ev.get("provider") or "").startswith("cortensor"):
@@ -119,7 +173,7 @@ def collect_status_data(
                     d_portal += 1
             restarts_total += d_restarts
             starts_total += d_starts
-            portal_requests_served = max(portal_requests_served, d_portal) if not sup_state else portal_requests_served
+            portal_from_events += d_portal
             daily_timeline.append(
                 {
                     "date": day_dir.name,
@@ -129,6 +183,17 @@ def collect_status_data(
                     "starts": d_starts,
                 }
             )
+
+    portal_requests_served = max(portal_requests_served, portal_from_events)
+    now = now or datetime.now(timezone.utc)
+    unattended = _unattended_summary(
+        now=now,
+        first_start=first_start,
+        last_start=last_start,
+        heartbeat=heartbeat,
+        sup_state=sup_state,
+        automatic_restarts=automatic_restarts,
+    )
 
     signal_history: dict[str, list[dict[str, Any]]] = {}
     for key in TRACKED_SIGNAL_KEYS:
@@ -196,7 +261,8 @@ def collect_status_data(
     )
 
     return {
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": now.isoformat(),
+        "unattended": unattended,
         "uptime_pct": uptime_pct,
         "collections_ok": ok_collects,
         "collections_failed": fail_collects,
@@ -221,6 +287,24 @@ def collect_status_data(
         "memory_consolidations": mem_consolidations,
         "signal_history": signal_history,
     }
+
+
+def _render_unattended(u: dict[str, Any]) -> str:
+    if not u or not u.get("running_since"):
+        return ""
+    restarts = u.get("automatic_restarts")
+    restarts_text = "n/a" if restarts is None else str(restarts)
+    last = _parse_ts(u.get("last_collection_at"))
+    last_text = last.strftime("%H:%M UTC") if last else "none yet"
+    since = _parse_ts(u.get("running_since"))
+    hands_off = _parse_ts(u.get("hands_off_since"))
+    state = "stale" if u.get("stale") else "live"
+    label = "NO HEARTBEAT" if u.get("stale") else "RUNNING"
+    return f"""
+    <section class="banner {state}" id="unattended">
+      <div class="headline"><span class="dot"></span>{label} · up {_span(float(u.get('running_hours') or 0))} · {int(u.get('collection_cycles') or 0)} collection cycles · {html.escape(restarts_text)} crash restarts · last collection {html.escape(last_text)}</div>
+      <div class="fine">First start {html.escape(since.strftime('%d %b %H:%M UTC') if since else 'n/a')}. Hands-off for {_span(float(u.get('hands_off_hours') or 0))} since the last deploy ({html.escape(hands_off.strftime('%d %b %H:%M UTC') if hands_off else 'n/a')}). Crash restarts are systemd's automatic restarts of the service (NRestarts); every deploy is listed in the field report.</div>
+    </section>"""
 
 
 def render_status_html(data: dict[str, Any]) -> str:
@@ -334,6 +418,12 @@ def render_status_html(data: dict[str, Any]) -> str:
     table {{ width:100%; border-collapse:collapse; font-size:0.88rem; }}
     th, td {{ text-align:left; padding:8px; border-bottom:1px solid var(--border); }}
     th {{ color:var(--muted); font-size:0.78rem; text-transform:uppercase; }}
+    .banner {{ border:2px solid var(--accent); background:#eef5f1; padding:14px 16px; margin-bottom:18px; }}
+    .banner.stale {{ border-color:#9b1c1c; background:#fbeeee; }}
+    .banner .headline {{ font-size:1.08rem; font-weight:700; font-variant-numeric:tabular-nums; }}
+    .banner .fine {{ font-size:0.84rem; color:var(--muted); margin-top:6px; }}
+    .banner .dot {{ display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--accent); margin-right:8px; vertical-align:middle; }}
+    .banner.stale .dot {{ background:#9b1c1c; }}
     .mono {{ font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-variant-numeric:tabular-nums; }}
   </style>
 </head>
@@ -343,7 +433,7 @@ def render_status_html(data: dict[str, Any]) -> str:
       <h1>Cortensor Night Shift — Network Status</h1>
       <p class="sub">Generated {html.escape(str(data['generated_at']))} UTC · PyClaw (OpenMinion) unattended monitor</p>
     </header>
-
+{_render_unattended(data.get("unattended") or {})}
     <div class="grid">
       <div class="kpi"><div class="label">Collection uptime</div><div class="val">{data['uptime_pct']}%</div></div>
       <div class="kpi"><div class="label">Collections OK / Failed</div><div class="val">{data['collections_ok']} / {data['collections_failed']}</div></div>
@@ -417,9 +507,12 @@ def write_status_page(
     db_path: Path,
     runs_dir: Path,
     out_dir: Path,
+    automatic_restarts: int | None = None,
 ) -> dict[str, Any]:
     """Generate docs/status/index.html and docs/status/status.json."""
-    data = collect_status_data(db_path=db_path, runs_dir=runs_dir)
+    data = collect_status_data(
+        db_path=db_path, runs_dir=runs_dir, automatic_restarts=automatic_restarts
+    )
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "index.html").write_text(render_status_html(data), encoding="utf-8")
     (out_dir / "status.json").write_text(

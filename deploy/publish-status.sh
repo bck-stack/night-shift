@@ -20,7 +20,13 @@ if git fetch -q origin gh-pages 2>/dev/null; then
 fi
 
 mkdir -p status
-"$REPO_DIR/.venv/bin/night-shift" --root "$REPO_DIR" status-page --out "$PAGES_DIR/status" >/dev/null
+# systemd counts its automatic restarts of the supervisor (a crash or an OOM kill); a deploy does not add to it.
+RESTART_ARGS=()
+NRESTARTS="$(systemctl show night-shift -p NRestarts --value 2>/dev/null || true)"
+if [[ "$NRESTARTS" =~ ^[0-9]+$ ]]; then
+  RESTART_ARGS=(--automatic-restarts "$NRESTARTS")
+fi
+"$REPO_DIR/.venv/bin/night-shift" --root "$REPO_DIR" status-page --out "$PAGES_DIR/status" "${RESTART_ARGS[@]}" >/dev/null
 [ -f index.html ] || printf '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=status/"><a href="status/">Night Shift status</a>\n' > index.html
 touch .nojekyll
 

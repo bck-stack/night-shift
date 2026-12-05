@@ -67,6 +67,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     st = sub.add_parser("status-page", help="Render static public status page (docs/status/)")
     st.add_argument("--out", type=Path, default=Path("docs/status"))
+    st.add_argument(
+        "--automatic-restarts",
+        type=int,
+        default=None,
+        help="systemd NRestarts for the supervisor service, shown as crash restarts",
+    )
 
     wt = sub.add_parser("watch", help="Run a /watch, /unwatch, or /status node command locally")
     wt.add_argument("--chat-id", default="local-operator")
@@ -164,7 +170,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "status-page":
         out_dir = args.out if args.out.is_absolute() else (root / args.out)
-        data = write_status_page(db_path=cfg.db_path, runs_dir=cfg.runs_dir, out_dir=out_dir)
+        data = write_status_page(
+            db_path=cfg.db_path,
+            runs_dir=cfg.runs_dir,
+            out_dir=out_dir,
+            automatic_restarts=args.automatic_restarts,
+        )
         print(json.dumps({"ok": True, "out": str(out_dir), "uptime_pct": data["uptime_pct"]}, indent=2))
         return 0
 

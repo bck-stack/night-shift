@@ -34,3 +34,61 @@ def test_only_dated_run_folders_are_counted(tmp_path: Path) -> None:
     assert (row["collections_ok"], row["collections_failed"], row["starts"]) == (1, 1, 1)
     assert data["process_starts"] == 1
     assert data["restarts"] == 1
+
+
+def test_unattended_banner_counts_from_first_and_last_start(tmp_path: Path) -> None:
+    from datetime import datetime, timezone
+
+    from night_shift.status_page import render_status_html
+
+    db = tmp_path / "night_shift.db"
+    init_db(db)
+    runs = tmp_path / "runs"
+    _write(runs / "2026-12-03", [
+        {"ts": "2026-12-03T06:37:27+00:00", "event_type": "supervisor_start"},
+        {"ts": "2026-12-03T08:02:05+00:00", "event_type": "supervisor_start"},
+    ])
+    _write(runs / "2026-12-04", [
+        {"ts": "2026-12-04T23:11:22+00:00", "event_type": "supervisor_start"},
+        {"ts": "2026-12-04T23:20:00+00:00", "event_type": "portal_compare", "portal_ok": True},
+    ])
+    (runs / "heartbeat.json").write_text(json.dumps({"ts": "2026-12-05T07:44:22+00:00", "cycle": 201}), encoding="utf-8")
+    (runs / "supervisor_state.json").write_text(json.dumps({"total_cycles": 201, "portal_requests_served": 0}), encoding="utf-8")
+
+    now = datetime(2026, 12, 5, 7, 50, tzinfo=timezone.utc)
+    data = collect_status_data(db_path=db, runs_dir=runs, automatic_restarts=0, now=now)
+    u = data["unattended"]
+
+    assert u["running_since"].startswith("2026-12-03T06:37")
+    assert u["hands_off_since"].startswith("2026-12-04T23:11")
+    assert u["running_hours"] == 49.2
+    assert u["collection_cycles"] == 201
+    assert u["automatic_restarts"] == 0
+    assert u["stale"] is False
+    # A Portal comparison in the run logs counts even when the saved counter says 0.
+    assert data["portal_requests_served_this_week"] == 1
+
+    page = render_status_html(data)
+    assert "RUNNING · up 2 d 1 h · 201 collection cycles · 0 crash restarts · last collection 07:44 UTC" in page
+    assert "Hands-off for 9 h since the last deploy" in page
+
+
+def test_unattended_banner_turns_red_without_a_recent_heartbeat(tmp_path: Path) -> None:
+    from datetime import datetime, timezone
+
+    from night_shift.status_page import render_status_html
+
+    db = tmp_path / "night_shift.db"
+    init_db(db)
+    runs = tmp_path / "runs"
+    _write(runs / "2026-12-05", [{"ts": "2026-12-05T00:00:00+00:00", "event_type": "supervisor_start"}])
+    (runs / "heartbeat.json").write_text(json.dumps({"ts": "2026-12-05T01:00:00+00:00"}), encoding="utf-8")
+
+    now = datetime(2026, 12, 5, 3, 0, tzinfo=timezone.utc)
+    data = collect_status_data(db_path=db, runs_dir=runs, now=now)
+
+    assert data["unattended"]["stale"] is True
+    assert data["unattended"]["automatic_restarts"] is None
+    page = render_status_html(data)
+    assert 'class="banner stale"' in page
+    assert "NO HEARTBEAT" in page and "n/a crash restarts" in page
