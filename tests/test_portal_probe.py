@@ -38,16 +38,17 @@ def test_each_model_is_probed_once_and_timeouts_are_recorded_not_raised(tmp_path
         if body["model"] == "oss-120b":
             return httpx.Response(503, json={"error": "busy"})
         text = "61 active nodes, 2.1 s blocks, 1,234 transactions today."
+        finish = "stop"
         if body["model"] == "oss-20b":
-            text = "About 60 nodes are active."
-        return httpx.Response(200, json={"choices": [{"message": {"content": text}}]})
+            text, finish = "Act", "length"
+        return httpx.Response(200, json={"choices": [{"message": {"content": text}, "finish_reason": finish}]})
 
     results = run_portal_probe(cfg, client=_portal(handler))
 
     assert seen == list(PROBE_MODELS)
     by = {r.model: r for r in results}
     assert by["gemma4"].ok and by["gemma4"].grounded
-    assert by["oss-20b"].ok and not by["oss-20b"].grounded
+    assert by["oss-20b"].ok and not by["oss-20b"].grounded and by["oss-20b"].finish_reason == "length"
     assert not by["oss-120b"].ok and by["oss-120b"].status_code == 503
     assert by["qwen"].timed_out and by["qwen"].error == "timeout"
     lines = (cfg.runs_dir / "portal-probes.jsonl").read_text(encoding="utf-8").splitlines()
@@ -71,6 +72,8 @@ def test_history_keeps_the_last_probe_per_day_and_the_page_shows_it(tmp_path) ->
     for day in range(1, 10):
         records.append({"at": f"2026-12-{day:02d}T10:30:00+00:00", "model": "gemma4", "ok": True,
                         "timed_out": False, "latency_ms": 39000.0, "grounded": True})
+    records.append({"at": "2026-12-09T10:30:00+00:00", "model": "oss-20b", "ok": True, "timed_out": False,
+                    "latency_ms": 23600.0, "grounded": False, "finish_reason": "length"})
     records.append({"at": "2026-12-09T11:00:00+00:00", "model": "qwen", "ok": False,
                     "timed_out": True, "latency_ms": 150000.0, "grounded": False, "error": "timeout"})
     (runs / "portal-probes.jsonl").write_text("\n".join(json.dumps(r) for r in records) + "\n", encoding="utf-8")
@@ -84,3 +87,4 @@ def test_history_keeps_the_last_probe_per_day_and_the_page_shows_it(tmp_path) ->
     assert "Cortensor Portal health (daily probe)" in page
     assert "39.0 s · grounded" in page
     assert "no answer in 150 s" in page
+    assert "23.6 s · cut off at the token limit" in page

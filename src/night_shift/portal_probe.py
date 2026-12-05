@@ -21,7 +21,7 @@ from night_shift.observability import capture_handled, capture_problem
 
 PROBE_MODELS = ("gemma4", "oss-20b", "oss-120b", "qwen")
 PROBE_TIMEOUT_SECONDS = 150.0
-PROBE_MAX_TOKENS = 120
+PROBE_MAX_TOKENS = 300
 PROBE_FILE = "portal-probes.jsonl"
 
 # Fixed facts; an answer is grounded when it repeats all three numbers unchanged.
@@ -44,6 +44,7 @@ class PortalProbeResult:
     grounded: bool
     answer_chars: int
     error: str | None = None
+    finish_reason: str | None = None
 
 
 def answer_is_grounded(text: str) -> bool:
@@ -51,11 +52,12 @@ def answer_is_grounded(text: str) -> bool:
     return all(value in flat for value in PROBE_FACTS.values())
 
 
-def _answer_text(payload: Any) -> str:
+def _answer(payload: Any) -> tuple[str, str | None]:
     try:
-        return str(payload["choices"][0]["message"]["content"] or "")
-    except (KeyError, IndexError, TypeError):
-        return ""
+        choice = payload["choices"][0]
+        return str(choice["message"]["content"] or ""), choice.get("finish_reason")
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return "", None
 
 
 def probe_model(
@@ -90,13 +92,15 @@ def probe_model(
             capture_problem(f"Portal probe refused the key (HTTP {resp.status_code}) for {model}", "portal_probe.py:auth")
         return PortalProbeResult(at, model, False, False, latency_ms, resp.status_code, False, 0, f"HTTP {resp.status_code}")
     try:
-        text = _answer_text(resp.json())
+        text, finish = _answer(resp.json())
     except ValueError as exc:
         capture_handled(exc, "portal_probe.py:json")
-        text = ""
+        text, finish = "", None
     if not text.strip():
-        return PortalProbeResult(at, model, False, False, latency_ms, 200, False, 0, "empty answer")
-    return PortalProbeResult(at, model, True, False, latency_ms, 200, answer_is_grounded(text), len(text))
+        return PortalProbeResult(at, model, False, False, latency_ms, 200, False, 0, "empty answer", finish)
+    return PortalProbeResult(
+        at, model, True, False, latency_ms, 200, answer_is_grounded(text), len(text), None, finish
+    )
 
 
 def run_portal_probe(

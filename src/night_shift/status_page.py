@@ -313,7 +313,12 @@ def _probe_cell(rec: dict[str, Any] | None) -> str:
     if not rec:
         return "<td class='mono muted'>—</td>"
     if rec.get("ok"):
-        mark = "grounded" if rec.get("grounded") else "numbers changed"
+        if rec.get("grounded"):
+            mark = "grounded"
+        elif rec.get("finish_reason") == "length":
+            mark = "cut off at the token limit"
+        else:
+            mark = "numbers missing"
         return f"<td class='mono ok'>{float(rec.get('latency_ms') or 0) / 1000:.1f} s · {mark}</td>"
     if rec.get("timed_out"):
         return f"<td class='mono bad'>no answer in {float(rec.get('latency_ms') or 0) / 1000:.0f} s</td>"
@@ -336,7 +341,7 @@ def _render_portal_probe(probe: dict[str, Any]) -> str:
     return f"""
     <section class="card" id="portal-health">
       <h2>Cortensor Portal health (daily probe)</h2>
-      <p class="sub">Once a day every Portal model gets the same one-sentence request with three fixed numbers. Grounded = the answer kept all three numbers. Timeout 150 s.</p>
+      <p class="sub">Once a day every Portal model gets the same one-sentence request with three fixed numbers. Grounded = the answer kept all three numbers. Up to 300 output tokens, timeout 150 s.</p>
       <table>
         <thead><tr><th>Date (UTC)</th>{head}</tr></thead>
         <tbody>{rows}</tbody>
