@@ -48,3 +48,9 @@ Host github-status
 - **Disk cap pruning**: oldest dated `runs/` folders beyond 200 MB are pruned automatically during hourly diagnostics while preserving `sample-soak/`, `openrouter-20-turns/`, and the active day.
 - **Atomic heartbeat & resume**: `runs/heartbeat.json` and `runs/supervisor_state.json` persist across crashes and reboots via atomic `os.replace`.
 - **Failure backoff**: consecutive upstream outages back off exponentially (`5s -> 10s -> 20s ... 300s`) without crashing the process.
+- **Connection log for network errors** (`night-shift-netcap.service`): `tcpdump` keeps only TCP open/close/reset packets and ICMP errors (headers, 128 bytes, no payload, inbound SSH excluded) in a 10 x 10 MB ring under `/var/log/night-shift-netcap/`. When Sentry reports `Connection reset by peer` or `Network is unreachable`, read the minute around the event to see who sent the reset or which router returned the ICMP error:
+
+  ```bash
+  sudo systemctl enable --now night-shift-netcap.service
+  for f in /var/log/night-shift-netcap/cap.pcap*; do sudo tcpdump -n -tttt -r "$f" 2>/dev/null; done | grep "2026-12-05 20:17"
+  ```
