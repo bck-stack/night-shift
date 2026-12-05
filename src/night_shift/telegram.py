@@ -106,6 +106,74 @@ def send_telegram_message(
             active_client.close()
 
 
+def send_telegram_photo(
+    png: bytes,
+    *,
+    caption: str,
+    bot_token: str,
+    chat_id: str,
+    client: httpx.Client | None = None,
+) -> TelegramDeliveryResult:
+    """sendPhoto with the same rules as sendMessage: read Telegram's answer, retry only before connecting."""
+    token = bot_token.strip()
+    target = chat_id.strip()
+    if not token or not target:
+        return TelegramDeliveryResult(
+            ok=False,
+            status="skipped_unconfigured",
+            status_code=None,
+            message_id=None,
+            error="TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is not configured",
+        )
+    url = f"https://api.telegram.org/bot{token}/sendPhoto"
+    form = {"chat_id": target, "caption": caption[:1024]}
+    files = {"photo": ("night-shift-morning.png", png, "image/png")}
+    own_client = client is None
+    active_client = client or httpx.Client(timeout=30.0)
+    try:
+        try:
+            resp = active_client.post(url, data=form, files=files)
+        except _SEND_RETRY_ERRORS as first_exc:
+            capture_handled(first_exc, "telegram.py:sendPhoto_first_try")
+            time.sleep(RETRY_DELAY_SECONDS)
+            resp = active_client.post(url, data=form, files=files)
+        try:
+            data = resp.json()
+        except ValueError:
+            data = None
+        if resp.status_code >= 400 or not isinstance(data, dict) or not data.get("ok"):
+            reason = str(data.get("description")) if isinstance(data, dict) else f"http {resp.status_code}"
+            capture_problem(f"telegram sendPhoto refused: {reason}", "telegram.py:sendPhoto")
+            return TelegramDeliveryResult(
+                ok=False,
+                status="api_error" if isinstance(data, dict) else "http_error",
+                status_code=resp.status_code,
+                message_id=None,
+                error=reason,
+            )
+        result = data.get("result") or {}
+        msg_id = result.get("message_id") if isinstance(result, dict) else None
+        return TelegramDeliveryResult(
+            ok=True,
+            status="sent",
+            status_code=resp.status_code,
+            message_id=int(msg_id) if msg_id is not None else None,
+            error=None,
+        )
+    except httpx.HTTPError as exc:
+        capture_handled(exc, "telegram.py:sendPhoto", level="error")
+        return TelegramDeliveryResult(
+            ok=False,
+            status="network_error",
+            status_code=None,
+            message_id=None,
+            error=type(exc).__name__,
+        )
+    finally:
+        if own_client:
+            active_client.close()
+
+
 def split_telegram_message(text: str, *, max_len: int = 4000) -> list[str]:
     """Split long Telegram messages along line boundaries below Telegram's 4096-char limit."""
     if len(text) <= max_len:

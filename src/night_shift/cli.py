@@ -27,6 +27,7 @@ from night_shift.openminion_ops import (
     fetch_session_timeline,
     run_daily_memory_consolidation,
 )
+from night_shift.morning_card import send_morning_card
 from night_shift.portal_probe import run_portal_probe
 from night_shift.status_page import write_status_page
 from night_shift.storage import init_db
@@ -80,6 +81,8 @@ def build_parser() -> argparse.ArgumentParser:
     wt.add_argument("text", nargs="+")
 
     sub.add_parser("trust-probe", help="Check public Corgent/Bardiel validation endpoints")
+    mc = sub.add_parser("morning-card", help="Post today's 24-hour chart card to the channel once, after the report")
+    mc.add_argument("--automatic-restarts", type=int, default=None)
     sub.add_parser(
         "portal-probe",
         help="Send the same short request to every Cortensor Portal model and log latency and grounding",
@@ -187,6 +190,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "watch":
         reply = handle_telegram_command(" ".join(args.text), chat_id=args.chat_id, config=cfg)
         print(reply)
+        return 0
+
+    if args.command == "morning-card":
+        print(json.dumps(send_morning_card(cfg, automatic_restarts=args.automatic_restarts), indent=2))
         return 0
 
     if args.command == "portal-probe":
