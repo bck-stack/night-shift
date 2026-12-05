@@ -1,14 +1,14 @@
 {
-  "generated_at": "2026-12-05T08:22:16.479416+00:00",
+  "generated_at": "2026-12-05T08:29:17.822119+00:00",
   "unattended": {
     "running_since": "2026-12-03T06:37:27.507025+00:00",
-    "running_hours": 49.7,
+    "running_hours": 49.9,
     "hands_off_since": "2026-12-04T23:11:22.328745+00:00",
-    "hands_off_hours": 9.2,
+    "hands_off_hours": 9.3,
     "collection_cycles": 203,
     "automatic_restarts": 0,
     "last_collection_at": "2026-12-05T08:14:35.847187+00:00",
-    "last_collection_age_seconds": 461,
+    "last_collection_age_seconds": 882,
     "stale": false
   },
   "uptime_pct": 99.92,
@@ -5728,5 +5728,88 @@
       "2026-12-04T16:41:12.321654+00:00",
       "2026-12-04T23:11:22.328745+00:00"
     ]
-  }
+  },
+  "field_log": [
+    {
+      "seen_at": "2026-12-05T08:05Z",
+      "saw": "The first daily Portal probe got 3 characters back from oss-20b: the reasoning model had used its 120 output tokens before answering.",
+      "did": "Raised the probe's limit to 300 tokens and recorded finish_reason, so a cut-off answer is labelled as cut off, not as wrong.",
+      "result": "08:13 UTC re-run: oss-20b answered in 23.7 s with all three numbers kept.",
+      "fixed_at": "2026-12-05T08:13Z",
+      "commit": "57d9d51",
+      "source": "Portal probe"
+    },
+    {
+      "seen_at": "2026-12-04T23:05Z",
+      "saw": "With the new Portal key, a full report draft on Portal (oss-20b) did not finish inside the 90 s turn limit; short prompts took 39 s (gemma4) and 49 s (oss-20b), qwen gave no answer in 150 s.",
+      "did": "Kept OpenRouter drafting the posted report and ran the same prompt on Portal gemma4 side by side on every report, logging latency and grounding.",
+      "result": "The channel keeps a model-written report every morning, and every report adds one real Portal measurement.",
+      "fixed_at": "2026-12-04T23:11Z",
+      "commit": "5c669a2",
+      "source": "measurement"
+    },
+    {
+      "seen_at": "2026-12-04T16:45Z",
+      "saw": "7 of 14 error reports in Sentry carried the Telegram bot token: httpx logs request URLs, and Telegram puts the token in the URL path.",
+      "did": "Scrub every event by secret value and token pattern before it leaves the process, stop sending frame variables, and log httpx URLs only at WARNING.",
+      "result": "Events after the deploy are checked for tokens on every report day.",
+      "fixed_at": "2026-12-04T16:41Z",
+      "commit": "54e9d0b",
+      "source": "Sentry"
+    },
+    {
+      "seen_at": "2026-12-04T09:00Z",
+      "saw": "Sentry: TypeError write_record() missing 'scope' after the morning report. No memory note had ever been written; our test used a fake with our own wrong signature.",
+      "did": "Called OpenMinion's MemoryService with its real signatures and moved the test onto the real service in a temporary home.",
+      "result": "From the 5 Dec report on, each report writes a fact to agent:night-shift and the next report reads it back.",
+      "fixed_at": "2026-12-04T16:41Z",
+      "commit": "3bc0727",
+      "source": "Sentry"
+    },
+    {
+      "seen_at": "2026-12-04T16:02Z",
+      "saw": "The explorer (5.9 s and over 15 s against medians of 345 ms and 86 ms) and the dashboard backend (31.5 s) slowed down together for about a minute; the Portal answered in 193 ms. One collection was counted as failed.",
+      "did": "One retry after 2 s on a timeout or dropped connection; the first error stays in the log as transient_error and is reported as a warning.",
+      "result": "The next cycle was normal everywhere; a one-minute blip no longer becomes a missing data point.",
+      "fixed_at": "2026-12-04T16:30Z",
+      "commit": "30d0160",
+      "source": "run log"
+    },
+    {
+      "seen_at": "2026-12-04T09:00Z",
+      "saw": "The report said '1 more active node', but both the 3 Dec and the 4 Dec report showed 19: the comparison used the last reading before midnight, not the reading the previous report used.",
+      "did": "Compare with the values stored at the previous report's time and compare timestamps as instants.",
+      "result": "Deltas since then come from the same window as the previous report.",
+      "fixed_at": "2026-12-04T16:30Z",
+      "commit": "7f4014f",
+      "source": "morning report"
+    },
+    {
+      "seen_at": "2026-12-04T16:00Z",
+      "saw": "Code read: a Telegram HTTP error or API refusal returned quietly, so an undelivered report was only a log line.",
+      "did": "Both getUpdates and sendMessage now report such failures; sendMessage retries only when no connection was made, so a report is never posted twice.",
+      "result": "An undelivered report is an error in Sentry the same minute.",
+      "fixed_at": "2026-12-04T16:41Z",
+      "commit": "881fbbf",
+      "source": "code read"
+    },
+    {
+      "seen_at": "2026-12-03T21:00Z",
+      "saw": "Code read before any incident: a verifier BLOCKED answer would have stopped the whole report, an incident day would have failed grounding, and a lasting anomaly or a stale /watch node would alert every 15 minutes.",
+      "did": "The verdict gates only model text; incident figures join the grounding allow-list; one incident per metric per 6 hours; /watch alerts compared by kind.",
+      "result": "None of these reached the channel.",
+      "fixed_at": "2026-12-03T21:25Z",
+      "commit": "675aa87",
+      "source": "code read"
+    },
+    {
+      "seen_at": "2026-12-03T09:00Z",
+      "saw": "First unattended morning on the VM: the report reached Telegram, and Sentry raised FileNotFoundError 'memctl' the same minute. A verifier reply without a verdict had been counted as approval, and the model draft lost the report layout.",
+      "did": "Look for memctl in the venv's own script folder (a Linux venv python is a symlink out of the venv), record verdict-less replies as 'unparsed', and send model text only when it is approved, grounded and in layout.",
+      "result": "The 3 Dec 11:30 deploy fixed all three; later mornings delivered their reports.",
+      "fixed_at": "2026-12-03T11:30Z",
+      "commit": "7eebcee",
+      "source": "Sentry + morning report"
+    }
+  ]
 }
