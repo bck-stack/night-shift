@@ -139,6 +139,7 @@ Every start is a `supervisor_start` event in `runs/<date>/events.jsonl`. The onl
 | 4 Dec 16:30 | Deploy of items 9 and 10 (report comparison window, collector retry) |
 | 4 Dec 16:41 | Deploy of items 11 to 13 (memory signatures, Telegram failures, error-report scrubbing) |
 | 4 Dec 23:11 | Cortensor Portal key added. OpenRouter keeps drafting the report; every morning report now also runs the same prompt on Portal (`gemma4`) side by side and logs its latency and grounding |
+| 5 Dec 09:27 | Deploy of items 14 to 16 (metric bound to each report line, verifier retry after OpenMinion's task-entry clarification, routine `memctl` cycles kept out of error reporting) and of Portal timeouts recorded as measurements |
 
 ## Behaviours We Had To Design Around (not bugs)
 

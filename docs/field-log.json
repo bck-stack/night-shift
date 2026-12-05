@@ -2,6 +2,33 @@
   "note": "Real events from the VM run, newest first. Times are UTC. Each fix shipped with tests; details in docs/FIELD-REPORT.md.",
   "entries": [
     {
+      "seen_at": "2026-12-05T09:17Z",
+      "source": "morning report",
+      "saw": "The report said 'blocks +18742', but the 4 Dec report had shown 3,150,413 blocks and today's showed 3,167,660 (17,247 apart). The 4 Dec model draft had put the latest block height on the 'Chain: ... blocks' line; total blocks at that minute was 3,148,918. Both numbers were stored, so the grounding scan passed.",
+      "did": "Bound each fixed line to its own metric (Chain to total blocks and transactions today, Nodes to active and registered nodes); a draft that puts another stored number on a line falls back to the deterministic report.",
+      "result": "From the next report on, every line and every 'since yesterday' delta use the same metric.",
+      "fixed_at": "2026-12-05T09:27Z",
+      "commit": "3754c23"
+    },
+    {
+      "seen_at": "2026-12-05T09:17Z",
+      "source": "Sentry + run log",
+      "saw": "The verifier subagent answered 'I could not safely update the task conditions' instead of auditing (also on 3 Dec): OpenMinion's task-entry clarification when the model's entry step gives no valid task update. The report correctly fell back to the deterministic text.",
+      "did": "When that clarification comes back, the audit runs once more in a fresh session.",
+      "result": "A model-written report is no longer lost to an entry-step hiccup that says nothing about the draft.",
+      "fixed_at": "2026-12-05T09:27Z",
+      "commit": "3754c23"
+    },
+    {
+      "seen_at": "2026-12-05T09:17Z",
+      "source": "Sentry",
+      "saw": "A no-op 'memctl consolidate' day (NO_RECENT_ROLLOUT) reopened the same error-report issue every morning, and each Portal side-by-side timeout created two issues (our exception and OpenMinion's own log line).",
+      "did": "Routine maintenance cycles stay in the run log and on the status page; a failed cycle is still reported. A Portal timeout is recorded as the measurement it is; other Portal failures are still reported.",
+      "result": "Error reports carry only faults.",
+      "fixed_at": "2026-12-05T09:27Z",
+      "commit": "cc0e043"
+    },
+    {
       "seen_at": "2026-12-05T08:05Z",
       "saw": "The first daily Portal probe got 3 characters back from oss-20b: the reasoning model had used its 120 output tokens before answering.",
       "did": "Raised the probe's limit to 300 tokens and recorded finish_reason, so a cut-off answer is labelled as cut off, not as wrong.",
