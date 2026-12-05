@@ -80,6 +80,7 @@ def test_history_keeps_the_last_probe_per_day_and_the_page_shows_it(tmp_path) ->
 
     hist = load_probe_history(runs)
     assert [d["date"] for d in hist["days"]] == [f"2026-12-{d:02d}" for d in range(3, 10)]
+    assert hist["requests_sent"] == 9  # 3 to 9 Dec gemma4, plus oss-20b and qwen on 9 Dec
 
     db = tmp_path / "night_shift.db"
     init_db(db)

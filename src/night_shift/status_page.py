@@ -190,7 +190,9 @@ def collect_status_data(
                 }
             )
 
-    portal_requests_served = max(portal_requests_served, portal_from_events)
+    probe_history = load_probe_history(runs_dir, days=7)
+    probe_requests = int(probe_history.get("requests_sent") or 0)
+    portal_requests_served = max(portal_requests_served, portal_from_events) + probe_requests
     now = now or datetime.now(timezone.utc)
     unattended = _unattended_summary(
         now=now,
@@ -311,7 +313,7 @@ def collect_status_data(
         },
         "memory_consolidations": mem_consolidations,
         "signal_history": signal_history,
-        "portal_probe": load_probe_history(runs_dir),
+        "portal_probe": probe_history,
         "chart_series": chart_series,
     }
 

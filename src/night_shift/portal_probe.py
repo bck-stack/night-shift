@@ -130,6 +130,7 @@ def load_probe_history(runs_dir: Path, *, days: int = 7) -> dict[str, Any]:
     """Per day and model, the latest probe of the last `days` days (oldest day first)."""
     path = runs_dir / PROBE_FILE
     by_day: dict[str, dict[str, dict[str, Any]]] = {}
+    sent_per_day: dict[str, int] = {}
     if path.is_file():
         for line in path.read_text(encoding="utf-8").splitlines():
             if not line.strip():
@@ -143,9 +144,11 @@ def load_probe_history(runs_dir: Path, *, days: int = 7) -> dict[str, Any]:
             model = str(rec.get("model") or "")
             if day and model:
                 by_day.setdefault(day, {})[model] = rec
+                sent_per_day[day] = sent_per_day.get(day, 0) + 1
     kept = sorted(by_day)[-days:]
     return {
         "models": list(PROBE_MODELS),
         "days": [{"date": day, "results": by_day[day]} for day in kept],
         "prompt": PROBE_PROMPT,
+        "requests_sent": sum(sent_per_day[day] for day in kept),
     }
