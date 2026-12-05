@@ -535,6 +535,7 @@ def render_status_html(data: dict[str, Any]) -> str:
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%23114b3c%22%2F%3E%3Cpath%20d%3D%22M20.5%207.5a9%209%200%201%200%204%2014.5%207%207%200%200%201-4-14.5z%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E" />
   <title>Cortensor Night Shift — Public Status</title>
   <style>
     :root {{ --bg:#f7f6f2; --surface:#fff; --ink:#161a1d; --muted:#56606a; --border:#d7d3c8; --accent:#114b3c; }}
