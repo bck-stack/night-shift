@@ -152,7 +152,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "fault-inject":
         logger = JsonlRunLogger(cfg.runs_dir, run_date=args.date, auto_rotate=False)
-        outcomes = run_fault_injection_suite(cfg, run_dir=logger.run_dir, db_path=cfg.db_path)
+        # Drills feed made-up readings (a 100-block chain, failing endpoints) through the real
+        # collectors; they get their own database so the live history never sees them.
+        outcomes = run_fault_injection_suite(
+            cfg, run_dir=logger.run_dir, db_path=logger.run_dir / "drills.db"
+        )
         print(json.dumps(outcomes, indent=2))
         return 0 if all(o["recovered"] for o in outcomes) else 1
 

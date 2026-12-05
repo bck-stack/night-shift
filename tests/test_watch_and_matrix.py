@@ -554,3 +554,25 @@ def test_fallback_chain_switches_when_primary_provider_fails(tmp_path: Path, mon
         srv.server_close()
 
 
+
+
+def test_fault_drills_never_write_into_the_live_database(tmp_path: Path) -> None:
+    import sqlite3
+
+    from night_shift.storage import init_db
+
+    live_db = tmp_path / "data" / "night_shift.db"
+    live_db.parent.mkdir(parents=True)
+    init_db(live_db)
+
+    main(["--root", str(tmp_path), "fault-inject", "--date", "drill-test"])
+
+    with sqlite3.connect(live_db) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM metrics").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM incidents").fetchone()[0] == 0
+    drills = tmp_path / "runs" / "drill-test" / "drills.db"
+    with sqlite3.connect(drills) as conn:
+        fake = conn.execute(
+            "SELECT COUNT(*) FROM metrics WHERE metric_name='explorer.total_blocks' AND metric_value=100"
+        ).fetchone()[0]
+    assert fake >= 1
