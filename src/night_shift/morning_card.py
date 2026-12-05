@@ -67,7 +67,7 @@ def _line_panel(
     latest = points[-1][1]
     draw.text(
         (x1 - 16, y0 + 14),
-        f"now {_fmt(latest)} {unit} · 24 h {_fmt(min(values))}–{_fmt(max(values))}",
+        f"now {_fmt(latest)} {unit} · 24 h range {_fmt(min(values))} to {_fmt(max(values))}",
         font=_font(18),
         fill=MUTED,
         anchor="ra",
@@ -112,7 +112,7 @@ def render_morning_card(status: dict[str, Any], *, report_date: str, now: dateti
     draw = ImageDraw.Draw(img)
     u = status.get("unattended") or {}
     draw.text((40, 30), "Cortensor Night Shift", font=_font(38, bold=True), fill=INK)
-    draw.text((40, 80), f"Morning card · {report_date} · last 24 hours (UTC)", font=_font(22), fill=MUTED)
+    draw.text((40, 80), f"Morning card · {report_date} · last 24 hours (UTC) · orange line = deploy", font=_font(20), fill=MUTED)
 
     up_h = float(u.get("running_hours") or 0)
     days, hours = divmod(int(round(up_h)), 24)
@@ -134,7 +134,7 @@ def render_morning_card(status: dict[str, Any], *, report_date: str, now: dateti
             else:
                 parts.append(f"{model} {rec.get('error') or 'failed'}")
         probe_line = f"Portal probe {latest.get('date')}: " + " · ".join(parts)
-    draw.text((CARD_W - 40, 80), probe_line, font=_font(18), fill=MUTED, anchor="ra")
+    draw.text((40, 112), probe_line, font=_font(18), fill=MUTED)
 
     series = status.get("chart_series") or {}
     start = now - timedelta(hours=24)
@@ -149,9 +149,9 @@ def render_morning_card(status: dict[str, Any], *, report_date: str, now: dateti
             marks.append(datetime.fromisoformat(str(raw)))
         except ValueError:
             continue
-    _line_panel(draw, (40, 130, CARD_W - 40, 395), last_day("active_nodes"),
+    _line_panel(draw, (40, 145, CARD_W - 40, 400), last_day("active_nodes"),
                 title="Active nodes (5 min)", unit="nodes", start=start, end=now, marks=marks)
-    _line_panel(draw, (40, 410, CARD_W - 40, 640), last_day("block_time_s"),
+    _line_panel(draw, (40, 412, CARD_W - 40, 650), last_day("block_time_s"),
                 title="Average block time", unit="s", start=start, end=now, marks=marks)
 
     out = io.BytesIO()
