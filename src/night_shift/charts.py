@@ -30,6 +30,14 @@ def _fmt(value: float) -> str:
     return f"{value:.1f}"
 
 
+def _axis_start(now: datetime, days: int, since: datetime | None) -> datetime:
+    """The x axis starts at the run's first start when that is inside the window."""
+    earliest = now - timedelta(days=days)
+    if since is not None and earliest < since < now:
+        return since
+    return earliest
+
+
 def window_points(
     history: list[dict[str, Any]], *, now: datetime, days: int = 7, scale: float = 1.0
 ) -> list[tuple[datetime, float]]:
@@ -55,12 +63,13 @@ def line_chart_svg(
     now: datetime,
     days: int = 7,
     marks: list[tuple[datetime, str]] | None = None,
+    since: datetime | None = None,
 ) -> str:
     """One series over the last `days` days; each point is one collection."""
     label = html.escape(title)
     if len(points) < 2:
         return f"<figure class='chart'><figcaption>{label}</figcaption><p class='sub'>Not enough samples yet.</p></figure>"
-    start = now - timedelta(days=days)
+    start = _axis_start(now, days, since)
     span = (now - start).total_seconds()
     values = [v for _, v in points]
     lo, hi = min(values), max(values)
@@ -140,13 +149,14 @@ def scatter_by_series_svg(
     now: datetime,
     ceiling: float,
     days: int = 7,
+    since: datetime | None = None,
 ) -> str:
     """Daily Portal latency per model: a dot per answer, a cross at the ceiling for no answer."""
     label = html.escape(title)
     if not any(series.values()):
         return f"<figure class='chart'><figcaption>{label}</figcaption><p class='sub'>No probes yet.</p></figure>"
     colors = ("#114b3c", "#2b6cb0", "#b7791f", "#805ad5")
-    start = now - timedelta(days=days)
+    start = _axis_start(now, days, since)
     span = (now - start).total_seconds()
     plot_w = WIDTH - PAD_LEFT - PAD_RIGHT
     plot_h = HEIGHT - PAD_TOP - PAD_BOTTOM

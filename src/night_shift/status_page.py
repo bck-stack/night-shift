@@ -386,6 +386,7 @@ def _render_charts(data: dict[str, Any]) -> str:
                 out.append((parsed, float(value)))
         return out
 
+    since = _parse_ts((data.get("unattended") or {}).get("running_since"))
     marks = [(t, "process start (deploy)") for t in (_parse_ts(v) for v in series.get("process_starts") or []) if t]
     probe_points: dict[str, list[tuple[datetime, float | None]]] = {}
     probe = data.get("portal_probe") or {}
@@ -398,11 +399,11 @@ def _render_charts(data: dict[str, Any]) -> str:
                 probe_points[model].append((at, float(rec["latency_ms"]) / 1000 if rec.get("ok") else None))
     return f"""
     <section class="card" id="charts">
-      <h2>Last 7 days</h2>
+      <h2>Since the first start (up to 7 days)</h2>
       <p class="sub">One point per 15-minute collection. Dashed lines are process starts (deploys).</p>
-      {line_chart_svg(pts("active_nodes"), title="Active Cortensor nodes (5 min)", unit="nodes", now=now, marks=marks)}
-      {line_chart_svg(pts("block_time_s"), title="Average block time", unit="s", now=now, marks=marks)}
-      {scatter_by_series_svg(probe_points, title="Portal answer time per model (daily probe)", now=now, ceiling=150.0)}
+      {line_chart_svg(pts("active_nodes"), title="Active Cortensor nodes (5 min)", unit="nodes", now=now, marks=marks, since=since)}
+      {line_chart_svg(pts("block_time_s"), title="Average block time", unit="s", now=now, marks=marks, since=since)}
+      {scatter_by_series_svg(probe_points, title="Portal answer time per model (daily probe)", now=now, ceiling=150.0, since=since)}
     </section>"""
 
 
