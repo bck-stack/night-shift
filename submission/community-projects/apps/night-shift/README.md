@@ -11,6 +11,7 @@ Autonomous **PyClaw (`openminion`)** operations monitor, morning digest reporter
 - Generates phone-friendly Telegram morning reports with `"What changed since yesterday"` diffs, deterministic numeric grounding (`grounding.py`), and a second **PyClaw Verifier** subagent.
 - Provides private per-node operator alerts via Telegram (`/watch <0xAddress>`, `/unwatch`, `/status`) backed by live `/all-node-version-summary` and `/leaderboard` joins (verified live; legacy `/stats/node/{address}` returns HTTP 404).
 - Publishes a public status page every hour (https://bck-stack.github.io/night-shift/status/) tracking uptime %, collector latency, provider fallback switches, recoveries, and Portal requests served.
+- Cortensor Portal (`api.cortensor.app/v1`, `gemma4`) runs side by side on every morning report since 4 Dec 2026 23:11 UTC, with latency and grounding logged. OpenRouter (Gemini 2.5 Flash-Lite) still drafts the posted report, because Portal models took 39 to 49 s for a short report and did not finish the full draft inside the 90 s turn limit.
 - 7-day unattended run on a Debian 12 `e2-micro` VM since 3 Dec 2026 08:02 UTC; a small offline sample (`runs/sample-soak/`, 61 events) and a 20-turn OpenRouter benchmark (`runs/openrouter-20-turns/`) are committed for `replay`.
 
 ## Building Blocks Tested
@@ -27,7 +28,7 @@ Autonomous **PyClaw (`openminion`)** operations monitor, morning digest reporter
 ## OpenMinion SDK workflow
 
 1. **Deterministic collection**: Python pollers (`collectors.py`) run every 15 minutes and persist raw numbers to SQLite (`storage.py`), avoiding high-token LLM loops on routine telemetry.
-2. **Rare agent turns**: `Agent.run` runs only for morning digests, anomaly triage (`Handoff`), and numeric auditing (`verifier` subagent), switching cleanly across Portal -> OpenRouter primary (`OPENROUTER_MODEL`) -> OpenRouter backup -> Ollama.
+2. **Rare agent turns**: `Agent.run` runs only for morning digests, anomaly triage (`Handoff`), and numeric auditing (`verifier` subagent), with a failover chain Portal -> OpenRouter primary (`OPENROUTER_MODEL`) -> OpenRouter backup -> Ollama -> deterministic report. On the live VM OpenRouter drafts and Portal runs the same prompt side by side.
 3. **Dual verification**: Every candidate report passes deterministic regex/tolerance checking (`verify_report_grounding`) AND `verifier` subagent inspection (`APPROVED` / `CORRECTED` / `BLOCKED`) before delivery.
 
 ## What We Learned
@@ -51,7 +52,8 @@ night-shift status-page --out docs/status
 
 ## Demo Video
 
-- **Demo walkthrough**: Pending recording (`[placeholder: demo video URL]`)
+- **Working example now**: the live channel https://t.me/cortensor_night_shift (one report every morning at 09:00 UTC) and the hourly status page https://bck-stack.github.io/night-shift/status/.
+- **Walkthrough video**: recorded after the 7-day run closes on 10 Dec 2026, so it can show the full week; this README will link it.
 
 ## License
 
