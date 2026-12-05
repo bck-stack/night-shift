@@ -1,14 +1,14 @@
 {
-  "generated_at": "2026-12-05T08:19:58.792661+00:00",
+  "generated_at": "2026-12-05T08:22:16.479416+00:00",
   "unattended": {
     "running_since": "2026-12-03T06:37:27.507025+00:00",
     "running_hours": 49.7,
     "hands_off_since": "2026-12-04T23:11:22.328745+00:00",
-    "hands_off_hours": 9.1,
+    "hands_off_hours": 9.2,
     "collection_cycles": 203,
     "automatic_restarts": 0,
     "last_collection_at": "2026-12-05T08:14:35.847187+00:00",
-    "last_collection_age_seconds": 323,
+    "last_collection_age_seconds": 461,
     "stale": false
   },
   "uptime_pct": 99.92,
@@ -17,7 +17,7 @@
   "avg_collector_latency_ms": 332.3,
   "avg_provider_turn_ms": 6154.34,
   "provider_fallback_switches": 0,
-  "portal_requests_served_this_week": 0,
+  "portal_requests_served_this_week": 8,
   "restarts": 1,
   "process_starts": 9,
   "heartbeat": {
@@ -4085,7 +4085,8 @@
         }
       }
     ],
-    "prompt": "You are a network monitor. In one sentence, summarise these readings without changing any number: active nodes 61, average block time 2.1 s, transactions today 1234."
+    "prompt": "You are a network monitor. In one sentence, summarise these readings without changing any number: active nodes 61, average block time 2.1 s, transactions today 1234.",
+    "requests_sent": 8
   },
   "chart_series": {
     "active_nodes": [
