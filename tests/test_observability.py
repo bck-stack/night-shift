@@ -17,7 +17,9 @@ def test_classify_event_flags_everything_that_is_not_a_plain_success() -> None:
     assert obs.classify_event("incident_draft", {"incident_id": "inc-1"}) == "warning"
     assert obs.classify_event("verifier", {"verdict": "blocked"}) == "warning"
     assert obs.classify_event("verifier", {"verdict": "approved"}) is None
-    assert obs.classify_event("memory_consolidate", {"ok": True}) == "info"
+    assert obs.classify_event("memory_consolidate", {"ok": True}) is None
+    assert obs.classify_event("memory_consolidate", {"ok": True, "reason_code": "NO_RECENT_ROLLOUT"}) is None
+    assert obs.classify_event("memory_consolidate", {"ok": False, "error": "boom"}) == "error"
     assert obs.classify_event("hourly_health", {"doctor_ok": True, "disk_warning": False}) is None
 
 

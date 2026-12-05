@@ -175,7 +175,7 @@ def test_since_yesterday_compares_with_the_previous_report_not_midnight(tmp_path
         prev,
     )
     assert prev["dashboard.active_nodes_5m"] == 19.0
-    assert "active nodes 0" in line
+    assert "active nodes unchanged" in line
     assert "tx today -384" in line
     assert "blocks +17413" in line
 

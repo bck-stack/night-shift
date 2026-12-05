@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -72,6 +73,10 @@ def _unwrap_agent_text(raw: str) -> str:
             capture_handled(exc, "agent.py:59")
             pass
     return txt
+
+# OpenMinion's canned reply when its task-entry step rejects the model's task update
+# (modules/brain/loop/context/task_entry.py, reason_code invalid_task_context_update).
+OPENMINION_CLARIFY_MARK = "could not safely update the task conditions"
 
 VERIFIER_INSTRUCTIONS = (
     "You are the Night Shift numeric auditor subagent. Compare the candidate morning report against the "
@@ -401,7 +406,7 @@ def compute_yesterday_deltas(
         if cur is not None and prev is not None:
             delta = int(round(cur - prev))
             sign = "+" if delta > 0 else ""
-            parts.append(f"{label} {sign}{delta}")
+            parts.append(f"{label} unchanged" if delta == 0 else f"{label} {sign}{delta}")
             allowed.extend([float(delta), float(abs(delta)), float(prev)])
 
     if not parts:
@@ -461,6 +466,35 @@ def is_phone_report_format(text: str, report_date: str) -> bool:
         return False
     metric_lines = body[:-2]
     return 2 <= len(metric_lines) <= 6 and all(ln.startswith("- ") for ln in metric_lines)
+
+
+_LINE_BINDINGS = (
+    # (regex on one report line, metric for each captured number)
+    (r"^- Chain:\s*([\d,]+)\s+blocks,\s*([\d,]+)\s+tx today", ("explorer.total_blocks", "explorer.transactions_today")),
+    (r"^- Nodes:\s*([\d,]+)\s+active\s*/\s*([\d,]+)\s+registered", ("dashboard.active_nodes_5m", "dashboard.total_nodes_registered")),
+)
+
+
+def report_lines_match_metrics(text: str, flat_metrics: dict[str, float]) -> list[str]:
+    """Each fixed report line must carry its own metric, not just any stored number.
+
+    The grounding scan only asks whether a number exists somewhere in the store. On 4 Dec the
+    model wrote the latest block height (3,150,413) on the 'Chain: ... blocks' line, which is
+    meant to show total blocks (3,148,918); both numbers were stored, so the scan passed and the
+    next day's 'blocks +' delta looked wrong against it. Returns the mismatches found.
+    """
+    problems: list[str] = []
+    for line in text.splitlines():
+        for pattern, keys in _LINE_BINDINGS:
+            m = re.match(pattern, line.strip())
+            if not m:
+                continue
+            for raw, key in zip(m.groups(), keys):
+                want = flat_metrics.get(key)
+                got = float(raw.replace(",", ""))
+                if want is not None and int(round(want)) != int(round(got)):
+                    problems.append(f"{key}: line says {int(got)}, stored {int(round(want))}")
+    return problems
 
 
 def verify_morning_report_with_subagent(
@@ -840,6 +874,19 @@ def generate_morning_report(
             session_id=session_id,
             grounding=grounding,
         )
+        if verifier_outcome.verdict == "unparsed" and OPENMINION_CLARIFY_MARK in verifier_outcome.reason:
+            # OpenMinion answered with its task-entry clarification instead of running the
+            # audit (the model's entry step produced no valid task update). That says nothing
+            # about the draft, so the audit runs once more in a fresh session.
+            verifier_outcome = verify_morning_report_with_subagent(
+                draft_text,
+                flat_metrics=flat_metrics,
+                baselines_summary=baselines_summary,
+                extra_values=extra_values,
+                runtime=active_runtime,
+                session_id=f"{session_id}-retry",
+                grounding=grounding,
+            )
         if verifier_outcome.corrected:
             draft_text = verifier_outcome.final_body
             grounding = verify_report_grounding(
@@ -856,6 +903,8 @@ def generate_morning_report(
                 format_fallback = f"verifier verdict {verifier_outcome.verdict}"
             elif not is_phone_report_format(draft_text, report_date):
                 format_fallback = "model draft did not keep the report layout"
+            elif mismatches := report_lines_match_metrics(draft_text, flat_metrics):
+                format_fallback = f"line carries the wrong metric: {mismatches[:3]}"
         if format_fallback:
             draft_text = format_grounded_fallback_report(
                 report_date,

@@ -157,7 +157,12 @@ def classify_event(event_type: str, payload: dict[str, Any]) -> str | None:
         return "warning"
     if event_type == "verifier" and str(payload.get("verdict", "")).lower() in {"blocked", "corrected", "error", "unparsed"}:
         return "warning"
-    if event_type in {"memory_consolidate", "kill_switch_audit", "supervisor_start", "supervisor_stop"}:
+    if event_type == "memory_consolidate":
+        # A daily maintenance cycle that ran (OK, ALREADY_CONSOLIDATED, or NO_RECENT_ROLLOUT
+        # on a day with nothing to merge) is routine and stays in the run log and on the
+        # status page; as an info event it reopened the same issue every morning.
+        return None if payload.get("ok") else "warning"
+    if event_type in {"kill_switch_audit", "supervisor_start", "supervisor_stop"}:
         return "info"
     return None
 
