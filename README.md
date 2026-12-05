@@ -7,6 +7,16 @@ Night Shift is a PyClaw (OpenMinion) agent that has watched the Cortensor networ
 
 **Live run (VM, as of 4 Dec 2026 16:41 UTC):** 846 collections in 141 cycles, 1 failed (an upstream slowdown, see [FIELD-REPORT item 10](docs/FIELD-REPORT.md#found-in-the-second-days-report-and-logs-4-dec-2026)); 2 morning reports delivered; 0 unplanned process restarts and 1 in-loop recovery (3 Dec, [item 1](docs/FIELD-REPORT.md#found-in-our-own-code-on-the-first-vm-morning-3-dec-2026)). Every process start is listed in the [field report](docs/FIELD-REPORT.md#process-starts-on-the-vm-all-planned).
 
+**Try it in 3 minutes:** read the [Telegram channel](https://t.me/s/cortensor_night_shift), open the [status page](https://bck-stack.github.io/night-shift/status/), then run one live collection and a grounded report with no key:
+
+```bash
+git clone https://github.com/bck-stack/night-shift && cd night-shift
+uv run --python 3.12 night-shift collect
+uv run night-shift report --no-telegram --no-model
+```
+
+Every judging criterion with its evidence is on one page: [`docs/JUDGES.md`](docs/JUDGES.md).
+
 ## For the Judges
 
 - **What it is**: An autonomous **PyClaw (`openminion==0.1.25`)** operations monitor for the Cortensor network that collects 15-minute telemetry into SQLite, verifies morning digests twice before posting to Telegram ([`t.me/cortensor_night_shift`](https://t.me/cortensor_night_shift)), triages anomalies via an `investigator` handoff behind a human approval gate, and watches individual miner nodes via `/watch <address>`.
@@ -23,7 +33,7 @@ Night Shift is a PyClaw (OpenMinion) agent that has watched the Cortensor networ
    cp .env.example .env
    pytest -v
    ```
-   Expected summary: `164 passed` (all collectors, grounding checks, anomaly rules, approval gates, supervisor recovery, verifier subagent, fallback chain, `/watch`, and status page tests run offline against recorded real fixtures and local mock HTTP servers).
+   Expected summary: `175 passed` (all collectors, grounding checks, anomaly rules, approval gates, supervisor recovery, verifier subagent, fallback chain, `/watch`, and status page tests run offline against recorded real fixtures and local mock HTTP servers).
 
 2. **Offline replay of the recorded sample soak (`runs/sample-soak/`, ~37 minutes of 5-minute collection cycles, 61 events)**:
    ```bash
