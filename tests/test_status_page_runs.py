@@ -92,3 +92,42 @@ def test_unattended_banner_turns_red_without_a_recent_heartbeat(tmp_path: Path) 
     page = render_status_html(data)
     assert 'class="banner stale"' in page
     assert "NO HEARTBEAT" in page and "n/a crash restarts" in page
+
+
+def test_charts_plot_seven_days_of_collections_and_mark_deploys(tmp_path: Path) -> None:
+    from datetime import datetime, timedelta, timezone
+
+    from night_shift.status_page import render_status_html
+    from night_shift.storage import connect_db
+
+    db = tmp_path / "night_shift.db"
+    init_db(db)
+    now = datetime(2026, 12, 5, 8, 0, tzinfo=timezone.utc)
+    with connect_db(db) as conn:
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(metrics)")]
+        assert {"metric_name", "metric_value", "collected_at"} <= set(cols)
+        for i in reversed(range(10 * 96)):  # oldest first, as the collector writes them
+            at = (now - timedelta(minutes=15 * i)).isoformat()
+            conn.execute(
+                "INSERT INTO metrics (metric_name, metric_value, collected_at, source) VALUES (?, ?, ?, ?)",
+                ("dashboard.active_nodes_5m", 60 + (i % 3), at, "dashboard"),
+            )
+            conn.execute(
+                "INSERT INTO metrics (metric_name, metric_value, collected_at, source) VALUES (?, ?, ?, ?)",
+                ("explorer.average_block_time_ms", 2100.0, at, "explorer"),
+            )
+        conn.commit()
+    runs = tmp_path / "runs"
+    _write(runs / "2026-12-04", [{"ts": "2026-12-04T23:11:22+00:00", "event_type": "supervisor_start"}])
+
+    data = collect_status_data(db_path=db, runs_dir=runs, now=now)
+    series = data["chart_series"]
+
+    # Only the last seven days are drawn, one point per collection.
+    assert len(series["active_nodes"]) == 7 * 96 + 1
+    assert series["block_time_s"][-1][1] == 2.1
+    page = render_status_html(data)
+    assert "Active Cortensor nodes (5 min)" in page
+    assert "latest 2.1 s" in page
+    assert "stroke-dasharray" in page  # the 4 Dec 23:11 deploy
+    assert "<polyline" in page and "<script" not in page

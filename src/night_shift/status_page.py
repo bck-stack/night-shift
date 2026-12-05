@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from night_shift.charts import line_chart_svg, scatter_by_series_svg, window_points
 from night_shift.observability import capture_handled
 from night_shift.portal_probe import load_probe_history
 from night_shift.storage import (
@@ -48,6 +49,8 @@ def _read_json_if_exists(path: Path) -> dict[str, Any]:
 
 
 STALE_AFTER_SECONDS = 2 * 900 + 300
+# Seven days of 15-minute collections, with room for extra manual runs.
+CHART_SAMPLES = 7 * 96 + 64
 
 
 def _parse_ts(value: Any) -> datetime | None:
@@ -130,6 +133,7 @@ def collect_status_data(
     portal_from_events = 0
     first_start: datetime | None = None
     last_start: datetime | None = None
+    start_times: list[str] = []
 
     if runs_dir.is_dir():
         # Only dated run folders (YYYY-MM-DD) are part of the run; drill and sample folders are not.
@@ -163,6 +167,7 @@ def collect_status_data(
                     d_starts += 1
                     started = _parse_ts(ev.get("ts"))
                     if started is not None:
+                        start_times.append(started.isoformat())
                         first_start = started if first_start is None else min(first_start, started)
                         last_start = started if last_start is None else max(last_start, started)
 
@@ -201,6 +206,25 @@ def collect_status_data(
         hist = get_metric_history(db_path, key, limit=96)
         if hist:
             signal_history[key] = hist
+
+    chart_now = now
+    chart_series = {
+        "active_nodes": [
+            [at.isoformat(), v]
+            for at, v in window_points(
+                get_metric_history(db_path, "dashboard.active_nodes_5m", limit=CHART_SAMPLES), now=chart_now
+            )
+        ],
+        "block_time_s": [
+            [at.isoformat(), round(v, 3)]
+            for at, v in window_points(
+                get_metric_history(db_path, "explorer.average_block_time_ms", limit=CHART_SAMPLES),
+                now=chart_now,
+                scale=0.001,
+            )
+        ],
+        "process_starts": start_times,
+    }
 
     reports = get_recent_reports(db_path, limit=3)
     incidents = list_incidents(db_path)[:20]
@@ -288,6 +312,7 @@ def collect_status_data(
         "memory_consolidations": mem_consolidations,
         "signal_history": signal_history,
         "portal_probe": load_probe_history(runs_dir),
+        "chart_series": chart_series,
     }
 
 
@@ -346,6 +371,38 @@ def _render_portal_probe(probe: dict[str, Any]) -> str:
         <thead><tr><th>Date (UTC)</th>{head}</tr></thead>
         <tbody>{rows}</tbody>
       </table>
+    </section>"""
+
+
+def _render_charts(data: dict[str, Any]) -> str:
+    series = data.get("chart_series") or {}
+    now = _parse_ts(data.get("generated_at")) or datetime.now(timezone.utc)
+
+    def pts(key: str) -> list[tuple[datetime, float]]:
+        out = []
+        for at, value in series.get(key) or []:
+            parsed = _parse_ts(at)
+            if parsed is not None:
+                out.append((parsed, float(value)))
+        return out
+
+    marks = [(t, "process start (deploy)") for t in (_parse_ts(v) for v in series.get("process_starts") or []) if t]
+    probe_points: dict[str, list[tuple[datetime, float | None]]] = {}
+    probe = data.get("portal_probe") or {}
+    for model in probe.get("models") or []:
+        probe_points[model] = []
+        for day in probe.get("days") or []:
+            rec = (day.get("results") or {}).get(model)
+            at = _parse_ts(rec.get("at")) if rec else None
+            if rec and at:
+                probe_points[model].append((at, float(rec["latency_ms"]) / 1000 if rec.get("ok") else None))
+    return f"""
+    <section class="card" id="charts">
+      <h2>Last 7 days</h2>
+      <p class="sub">One point per 15-minute collection. Dashed lines are process starts (deploys).</p>
+      {line_chart_svg(pts("active_nodes"), title="Active Cortensor nodes (5 min)", unit="nodes", now=now, marks=marks)}
+      {line_chart_svg(pts("block_time_s"), title="Average block time", unit="s", now=now, marks=marks)}
+      {scatter_by_series_svg(probe_points, title="Portal answer time per model (daily probe)", now=now, ceiling=150.0)}
     </section>"""
 
 
@@ -466,6 +523,13 @@ def render_status_html(data: dict[str, Any]) -> str:
     .banner .fine {{ font-size:0.84rem; color:var(--muted); margin-top:6px; }}
     .banner .dot {{ display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--accent); margin-right:8px; vertical-align:middle; }}
     .banner.stale .dot {{ background:#9b1c1c; }}
+    .chart {{ margin:0 0 14px; }}
+    .chart figcaption {{ font-weight:600; font-size:0.92rem; margin-bottom:4px; }}
+    .chart figcaption .sub {{ font-weight:400; margin-left:6px; }}
+    .chart svg {{ width:100%; height:auto; display:block; background:#fcfbf8; border:1px solid var(--border); }}
+    .chart svg text {{ font-size:11px; fill:var(--muted); font-family:ui-monospace,Menlo,Consolas,monospace; }}
+    .legend {{ display:inline-flex; gap:10px; margin-left:10px; font-weight:400; font-size:0.82rem; }}
+    .legend .key::before {{ content:""; display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--c); margin-right:4px; }}
     .ok {{ color:var(--accent); }}
     .bad {{ color:#9b1c1c; }}
     .muted {{ color:var(--muted); }}
@@ -493,6 +557,7 @@ def render_status_html(data: dict[str, Any]) -> str:
       <pre>{rep_body}</pre>
     </section>
 
+{_render_charts(data)}
 {_render_portal_probe(data.get("portal_probe") or {})}
 
     <section class="card">
