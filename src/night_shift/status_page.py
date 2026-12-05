@@ -63,6 +63,15 @@ def _parse_ts(value: Any) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
+def _human_utc(value: Any) -> str:
+    """'5 Dec 2026, 13:07 UTC' instead of a raw ISO stamp with microseconds."""
+    ts = _parse_ts(value)
+    if ts is None:
+        return str(value or "")
+    ts = ts.astimezone(timezone.utc)
+    return f"{ts.day} {ts.strftime('%b %Y, %H:%M')} UTC"
+
+
 def _unattended_summary(
     *,
     now: datetime,
@@ -532,20 +541,21 @@ def render_status_html(data: dict[str, Any]) -> str:
     * {{ box-sizing: border-box; }}
     body {{ margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height:1.5; }}
     .wrap {{ max-width:960px; margin:0 auto; padding:24px 16px 48px; }}
-    header {{ border-bottom:2px solid var(--ink); padding-bottom:12px; margin-bottom:20px; }}
-    h1 {{ margin:0; font-size:1.55rem; }}
+    header {{ margin-bottom:22px; }}
+    h1 {{ margin:0; font-size:clamp(1.5rem,3.6vw,2rem); letter-spacing:-0.02em; line-height:1.15; }}
     .sub {{ margin:4px 0 0; color:var(--muted); font-size:0.9rem; }}
-    .grid {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:18px; }}
-    .kpi {{ background:var(--surface); border:1px solid var(--border); padding:14px; }}
-    .kpi .label {{ font-size:0.78rem; color:var(--muted); text-transform:uppercase; }}
-    .kpi .val {{ font-size:1.35rem; font-weight:700; margin-top:4px; }}
-    .card {{ background:var(--surface); border:1px solid var(--border); padding:16px; margin-bottom:16px; overflow-x:auto; }}
+    .grid {{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-bottom:18px; }}
+    @media (max-width:640px) {{ .grid {{ grid-template-columns:repeat(2,minmax(0,1fr)); }} }}
+    .kpi {{ background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:14px 16px; }}
+    .kpi .label {{ font-size:0.76rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.04em; font-weight:600; }}
+    .kpi .val {{ font-size:1.5rem; font-weight:750; margin-top:4px; font-variant-numeric:tabular-nums; letter-spacing:-0.01em; }}
+    .card {{ background:var(--surface); border:1px solid var(--border); border-radius:16px; box-shadow:0 1px 2px rgba(22,26,29,0.04),0 8px 24px rgba(22,26,29,0.05); padding:18px 20px; margin-bottom:16px; overflow-x:auto; }}
     h2 {{ margin:0 0 10px; font-size:1.05rem; }}
     pre {{ white-space:pre-wrap; word-break:break-word; margin:0; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:0.88rem; background:#faf9f5; padding:12px; border:1px solid var(--border); }}
     table {{ width:100%; border-collapse:collapse; font-size:0.88rem; }}
     th, td {{ text-align:left; padding:8px; border-bottom:1px solid var(--border); }}
     th {{ color:var(--muted); font-size:0.78rem; text-transform:uppercase; }}
-    .banner {{ border:2px solid var(--accent); background:#eef5f1; padding:14px 16px; margin-bottom:18px; }}
+    .banner {{ border:2px solid var(--accent); border-radius:14px; background:#eef5f1; padding:14px 18px; margin-bottom:18px; }}
     .banner.stale {{ border-color:#9b1c1c; background:#fbeeee; }}
     .banner .headline {{ font-size:1.08rem; font-weight:700; font-variant-numeric:tabular-nums; }}
     .banner .fine {{ font-size:0.84rem; color:var(--muted); margin-top:6px; }}
@@ -572,7 +582,7 @@ def render_status_html(data: dict[str, Any]) -> str:
   <div class="wrap">
     <header>
       <h1>Cortensor Night Shift — Network Status</h1>
-      <p class="sub">Generated {html.escape(str(data['generated_at']))} UTC · PyClaw (OpenMinion) unattended monitor</p>
+      <p class="sub">Updated {html.escape(_human_utc(data.get('generated_at')))} · PyClaw (OpenMinion) unattended monitor</p>
     </header>
 {_render_unattended(data.get("unattended") or {})}
     <div class="grid">
