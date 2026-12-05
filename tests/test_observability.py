@@ -95,3 +95,12 @@ def test_undelivered_report_is_an_error_unless_telegram_is_not_configured() -> N
     assert obs.classify_event("report", {"grounding_ok": True, "delivered": False, "delivery_status": "api_error"}) == "error"
     assert obs.classify_event("report", {"grounding_ok": True, "delivered": False, "delivery_status": "not_sent"}) == "error"
     assert obs.classify_event("report", {"grounding_ok": True, "delivered": False, "delivery_status": "skipped_unconfigured"}) is None
+
+
+def test_portal_compare_echo_from_openminion_is_dropped_but_other_gateway_failures_are_not() -> None:
+    echo = {"logentry": {"message": "gateway turn failed channel=console target=api-user session_id=morning-2026-12-05-portal run_id=x error="}}
+    other = {"logentry": {"message": "gateway turn failed channel=console target=api-user session_id=morning-2026-12-05 run_id=x error="}}
+    assert obs.is_portal_compare_echo(echo) is True
+    assert obs.is_portal_compare_echo(other) is False
+    assert obs._before_send(echo, None) is None
+    assert obs._before_send(other, None) is not None

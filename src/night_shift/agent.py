@@ -660,7 +660,10 @@ def run_portal_side_by_side_comparison(
             portal_tokens=tel.tokens,
         )
     except Exception as exc:
-        capture_handled(exc, "agent.py:563")
+        # A Portal turn that runs out of time is the measurement this comparison exists for:
+        # it goes to the run log and the status page. Anything else is a fault and is reported.
+        if type(exc).__name__ != "TurnTimeoutError":
+            capture_handled(exc, "agent.py:563")
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         return PortalComparisonOutcome(
             enabled=True,

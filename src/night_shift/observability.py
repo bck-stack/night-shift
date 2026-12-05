@@ -96,7 +96,19 @@ def scrub_payload(obj: Any, secrets: list[str] | None = None) -> Any:
     return obj
 
 
+def is_portal_compare_echo(event: Any) -> bool:
+    """OpenMinion logs its own 'gateway turn failed' line when a Portal side-by-side turn
+    times out. The comparison already records that outcome (run log, status page), so the
+    log line would only be a second copy of the same measurement."""
+    if not isinstance(event, dict):
+        return False
+    msg = str((event.get("logentry") or {}).get("message") or event.get("message") or "")
+    return msg.startswith("gateway turn failed") and "-portal " in (msg + " ")
+
+
 def _before_send(event: Any, _hint: Any) -> Any:
+    if is_portal_compare_echo(event):
+        return None
     return scrub_payload(event)
 
 
