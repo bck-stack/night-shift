@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import signal
+import threading
 import time
 from collections import Counter
 from dataclasses import dataclass
@@ -667,9 +669,26 @@ def run_supervisor(
         if existing_rep:
             last_report_date = str(existing_rep.get("report_date"))
 
+    # systemd stops and restarts the service with SIGTERM. Recording that stop lets the next
+    # start tell a planned deploy from a crash, OOM kill or power loss: only the second kind
+    # is reported as a problem. Before this, every planned restart sent the same event and
+    # reopened the resolved issue (seven deploys, seven regressions, 3 to 6 Dec).
+    previous_exit = "first_start" if not prior_state else ("clean" if prior_state.get("clean_stop") else "unclean")
+    if prior_state.get("clean_stop"):
+        # Clear the mark at once: a crash before the first cycle's save must not read as clean.
+        save_supervisor_state(config.runs_dir, {**prior_state, "clean_stop": False})
+    previous_handler = None
+    if threading.current_thread() is threading.main_thread():
+
+        def _on_sigterm(_signum: int, _frame: Any) -> None:
+            raise _PlannedStop()
+
+        previous_handler = signal.signal(signal.SIGTERM, _on_sigterm)
+
     logger.log(
         "supervisor_start",
         {
+            "previous_exit": previous_exit,
             "pid": os.getpid(),
             "provider": config.provider,
             "resumed_from_cycle": resumed_cycles,
@@ -679,266 +698,280 @@ def run_supervisor(
         },
     )
 
-    while True:
-        cycles += 1
-        total_cycles = resumed_cycles + cycles
-        cycle_start = time.monotonic()
-        collect_all_ok = True
-        try:
-            results = run_collection_cycle(
-                config, db_path=target_db, http_client=http_client
-            )
-            collect_all_ok = all(r.ok for r in results)
-            for res in results:
-                logger.log(
-                    "collect",
-                    {
-                        "source": res.source,
-                        "ok": res.ok,
-                        "status_code": res.status_code,
-                        "latency_ms": round(res.latency_ms, 2),
-                        "error": res.error,
-                        "transient_error": res.transient_error,
-                        "metrics": res.metrics,
-                    },
+    try:
+        while True:
+            cycles += 1
+            total_cycles = resumed_cycles + cycles
+            cycle_start = time.monotonic()
+            collect_all_ok = True
+            try:
+                results = run_collection_cycle(
+                    config, db_path=target_db, http_client=http_client
                 )
-
-            if any(r.ok for r in results):
-                consecutive_failures = 0
-            else:
-                consecutive_failures += 1
-
-            expire_stale_incidents(target_db, now_iso=utc_now_iso())
-            anomalies = drop_recently_reported(
-                detect_anomalies(target_db, collector_results=results), db_path=target_db
-            )
-            for sig in anomalies:
-                draft = draft_incident_note(sig, db_path=target_db)
-                logger.log(
-                    "incident_draft",
-                    {
-                        "incident_id": draft.incident_id,
-                        "metric_name": sig.metric_name,
-                        "severity": sig.severity,
-                        "status": draft.status,
-                    },
-                )
-
-            if sup_cfg.poll_watch_commands:
-                watch_res = run_watch_tick(
-                    config,
-                    db_path=target_db,
-                    http_client=http_client,
-                    poll_commands=True,
-                    last_update_offset=telegram_offset,
-                )
-                telegram_offset = int(watch_res.get("next_update_offset", telegram_offset))
-
-            now_local = datetime.now(tz)
-            today_str = now_local.strftime("%Y-%m-%d")
-            if (
-                now_local.hour >= sup_cfg.morning_hour_local
-                and last_report_date != today_str
-            ):
-                report_turns_count += 1
-                do_portal_cmp = bool(
-                    config.cortensor_api_key.strip()
-                    and (report_turns_count % config.portal_compare_interval == 0)
-                )
-                outcome = generate_morning_report(
-                    config,
-                    db_path=target_db,
-                    runtime=None,
-                    use_fallback_chain=sup_cfg.use_model_for_reports,
-                    allow_fallback_on_provider_error=True,
-                    home_root=home_root,
-                    send_telegram=bool(
-                        config.telegram_bot_token and config.telegram_chat_id
-                    ),
-                    now_local=now_local,
-                    force_portal_compare=do_portal_cmp,
-                )
-                last_report_date = today_str
-                provider_switches_total += outcome.fallback_switches
-                if outcome.telemetry and outcome.telemetry.provider.startswith("cortensor"):
-                    portal_requests_total += 1
-                if outcome.portal_comparison and outcome.portal_comparison.ran:
-                    portal_requests_total += 1
-                    logger.log("portal_compare", outcome.portal_comparison.__dict__)
-                if outcome.telemetry:
+                collect_all_ok = all(r.ok for r in results)
+                for res in results:
                     logger.log(
-                        "turn",
+                        "collect",
                         {
-                            "provider": outcome.telemetry.provider,
-                            "model": outcome.telemetry.model,
-                            "latency_ms": outcome.telemetry.latency_ms,
-                            "tokens": outcome.telemetry.tokens,
-                            "llm_calls_count": outcome.telemetry.llm_calls_count,
-                            "fallback_switches": outcome.fallback_switches,
+                            "source": res.source,
+                            "ok": res.ok,
+                            "status_code": res.status_code,
+                            "latency_ms": round(res.latency_ms, 2),
+                            "error": res.error,
+                            "transient_error": res.transient_error,
+                            "metrics": res.metrics,
                         },
                     )
-                if outcome.verifier and outcome.verifier.ran:
+
+                if any(r.ok for r in results):
+                    consecutive_failures = 0
+                else:
+                    consecutive_failures += 1
+
+                expire_stale_incidents(target_db, now_iso=utc_now_iso())
+                anomalies = drop_recently_reported(
+                    detect_anomalies(target_db, collector_results=results), db_path=target_db
+                )
+                for sig in anomalies:
+                    draft = draft_incident_note(sig, db_path=target_db)
                     logger.log(
-                        "verifier",
+                        "incident_draft",
                         {
-                            "verdict": outcome.verifier.verdict,
-                            "corrected": outcome.verifier.corrected,
-                            "reason": outcome.verifier.reason,
+                            "incident_id": draft.incident_id,
+                            "metric_name": sig.metric_name,
+                            "severity": sig.severity,
+                            "status": draft.status,
                         },
                     )
-                logger.log(
-                    "report",
-                    {
-                        "report_date": outcome.report_date,
-                        "grounding_ok": outcome.grounding.ok,
-                        "delivered": bool(outcome.delivery and outcome.delivery.ok),
-                        "delivery_status": (
-                            outcome.delivery.status
-                            if outcome.delivery
-                            else ("not_sent" if config.telegram_bot_token and config.telegram_chat_id else "skipped_unconfigured")
+
+                if sup_cfg.poll_watch_commands:
+                    watch_res = run_watch_tick(
+                        config,
+                        db_path=target_db,
+                        http_client=http_client,
+                        poll_commands=True,
+                        last_update_offset=telegram_offset,
+                    )
+                    telegram_offset = int(watch_res.get("next_update_offset", telegram_offset))
+
+                now_local = datetime.now(tz)
+                today_str = now_local.strftime("%Y-%m-%d")
+                if (
+                    now_local.hour >= sup_cfg.morning_hour_local
+                    and last_report_date != today_str
+                ):
+                    report_turns_count += 1
+                    do_portal_cmp = bool(
+                        config.cortensor_api_key.strip()
+                        and (report_turns_count % config.portal_compare_interval == 0)
+                    )
+                    outcome = generate_morning_report(
+                        config,
+                        db_path=target_db,
+                        runtime=None,
+                        use_fallback_chain=sup_cfg.use_model_for_reports,
+                        allow_fallback_on_provider_error=True,
+                        home_root=home_root,
+                        send_telegram=bool(
+                            config.telegram_bot_token and config.telegram_chat_id
                         ),
-                        "error": (outcome.delivery.error if outcome.delivery and not outcome.delivery.ok else None),
-                        "fallback_switches": outcome.fallback_switches,
-                        "portal_compared": bool(outcome.portal_comparison and outcome.portal_comparison.ran),
-                    },
-                )
-                if sup_cfg.consolidate_memory_daily:
-                    try:
-                        mem_res = run_daily_memory_consolidation(
-                            config,
-                            home_root=home_root,
-                            db_path=target_db,
-                            session_id=outcome.session_id,
+                        now_local=now_local,
+                        force_portal_compare=do_portal_cmp,
+                    )
+                    last_report_date = today_str
+                    provider_switches_total += outcome.fallback_switches
+                    if outcome.telemetry and outcome.telemetry.provider.startswith("cortensor"):
+                        portal_requests_total += 1
+                    if outcome.portal_comparison and outcome.portal_comparison.ran:
+                        portal_requests_total += 1
+                        logger.log("portal_compare", outcome.portal_comparison.__dict__)
+                    if outcome.telemetry:
+                        logger.log(
+                            "turn",
+                            {
+                                "provider": outcome.telemetry.provider,
+                                "model": outcome.telemetry.model,
+                                "latency_ms": outcome.telemetry.latency_ms,
+                                "tokens": outcome.telemetry.tokens,
+                                "llm_calls_count": outcome.telemetry.llm_calls_count,
+                                "fallback_switches": outcome.fallback_switches,
+                            },
                         )
-                    except Exception as exc:  # maintenance must not restart the monitoring loop
-                        capture_handled(exc, "endurance.py:memory_consolidate")
-                        mem_res = {
-                            "ok": False,
-                            "applied": False,
-                            "reason_code": f"{type(exc).__name__}: {exc}"[:200],
-                            "memory_bytes_before": None,
-                            "memory_bytes_after": None,
-                            "bytes_delta": None,
-                            "records_before": None,
-                            "records_after": None,
-                        }
+                    if outcome.verifier and outcome.verifier.ran:
+                        logger.log(
+                            "verifier",
+                            {
+                                "verdict": outcome.verifier.verdict,
+                                "corrected": outcome.verifier.corrected,
+                                "reason": outcome.verifier.reason,
+                            },
+                        )
                     logger.log(
-                        "memory_consolidate",
+                        "report",
                         {
-                            "session_id": outcome.session_id,
-                            "ok": mem_res["ok"],
-                            "applied": mem_res["applied"],
-                            "reason_code": mem_res["reason_code"],
-                            "memory_bytes_before": mem_res["memory_bytes_before"],
-                            "memory_bytes_after": mem_res["memory_bytes_after"],
-                            "bytes_delta": mem_res["bytes_delta"],
-                            "records_before": mem_res["records_before"],
-                            "records_after": mem_res["records_after"],
+                            "report_date": outcome.report_date,
+                            "grounding_ok": outcome.grounding.ok,
+                            "delivered": bool(outcome.delivery and outcome.delivery.ok),
+                            "delivery_status": (
+                                outcome.delivery.status
+                                if outcome.delivery
+                                else ("not_sent" if config.telegram_bot_token and config.telegram_chat_id else "skipped_unconfigured")
+                            ),
+                            "error": (outcome.delivery.error if outcome.delivery and not outcome.delivery.ok else None),
+                            "fallback_switches": outcome.fallback_switches,
+                            "portal_compared": bool(outcome.portal_comparison and outcome.portal_comparison.ran),
                         },
                     )
+                    if sup_cfg.consolidate_memory_daily:
+                        try:
+                            mem_res = run_daily_memory_consolidation(
+                                config,
+                                home_root=home_root,
+                                db_path=target_db,
+                                session_id=outcome.session_id,
+                            )
+                        except Exception as exc:  # maintenance must not restart the monitoring loop
+                            capture_handled(exc, "endurance.py:memory_consolidate")
+                            mem_res = {
+                                "ok": False,
+                                "applied": False,
+                                "reason_code": f"{type(exc).__name__}: {exc}"[:200],
+                                "memory_bytes_before": None,
+                                "memory_bytes_after": None,
+                                "bytes_delta": None,
+                                "records_before": None,
+                                "records_after": None,
+                            }
+                        logger.log(
+                            "memory_consolidate",
+                            {
+                                "session_id": outcome.session_id,
+                                "ok": mem_res["ok"],
+                                "applied": mem_res["applied"],
+                                "reason_code": mem_res["reason_code"],
+                                "memory_bytes_before": mem_res["memory_bytes_before"],
+                                "memory_bytes_after": mem_res["memory_bytes_after"],
+                                "bytes_delta": mem_res["bytes_delta"],
+                                "records_before": mem_res["records_before"],
+                                "records_after": mem_res["records_after"],
+                            },
+                        )
 
-            if cycle_start - last_diag_mono >= sup_cfg.diag_interval_seconds:
-                res_metrics = collect_resource_metrics(
-                    db_path=target_db,
-                    home_root=home_root,
-                    runs_dir=config.runs_dir,
-                )
-                doc = run_openminion_doctor(
-                    config,
-                    home_root=home_root,
-                    db_path=target_db,
-                    check_turn=sup_cfg.check_turn,
-                )
-                prune_res = prune_runs_dir(
-                    config.runs_dir,
-                    max_mb=sup_cfg.max_runs_disk_mb,
-                    protected_dir_names={logger.run_date},
-                )
+                if cycle_start - last_diag_mono >= sup_cfg.diag_interval_seconds:
+                    res_metrics = collect_resource_metrics(
+                        db_path=target_db,
+                        home_root=home_root,
+                        runs_dir=config.runs_dir,
+                    )
+                    doc = run_openminion_doctor(
+                        config,
+                        home_root=home_root,
+                        db_path=target_db,
+                        check_turn=sup_cfg.check_turn,
+                    )
+                    prune_res = prune_runs_dir(
+                        config.runs_dir,
+                        max_mb=sup_cfg.max_runs_disk_mb,
+                        protected_dir_names={logger.run_date},
+                    )
+                    logger.log(
+                        "hourly_health",
+                        {
+                            **res_metrics,
+                            "doctor_ok": doc["ok"],
+                            "doctor_counts": doc["counts"],
+                            "pruned_runs": prune_res["pruned"],
+                        },
+                    )
+                    last_diag_mono = cycle_start
+
+            except Exception as exc:
+                capture_handled(exc, "endurance.py:840")
+                consecutive_failures += 1
+                collect_all_ok = False
                 logger.log(
-                    "hourly_health",
+                    "restart",
                     {
-                        **res_metrics,
-                        "doctor_ok": doc["ok"],
-                        "doctor_counts": doc["counts"],
-                        "pruned_runs": prune_res["pruned"],
+                        "reason": f"cycle_exception: {type(exc).__name__}: {exc}",
+                        "cycle": total_cycles,
+                        "consecutive_failures": consecutive_failures,
                     },
                 )
-                last_diag_mono = cycle_start
 
-        except Exception as exc:
-            capture_handled(exc, "endurance.py:840")
-            consecutive_failures += 1
-            collect_all_ok = False
-            logger.log(
-                "restart",
+            res_now = collect_resource_metrics(
+                db_path=target_db,
+                home_root=home_root,
+                runs_dir=config.runs_dir,
+            )
+            write_heartbeat(
+                config.runs_dir,
                 {
-                    "reason": f"cycle_exception: {type(exc).__name__}: {exc}",
+                    "ts": utc_now_iso(),
+                    "pid": os.getpid(),
+                    "run_date": logger.run_date,
                     "cycle": total_cycles,
+                    "collect_ok": collect_all_ok,
                     "consecutive_failures": consecutive_failures,
+                    "process_rss_mb": res_now["process_rss_mb"],
+                    "sqlite_db_bytes": res_now["sqlite_db_bytes"],
+                    "last_report_date": last_report_date,
+                    "provider_switches": provider_switches_total,
+                    "portal_requests_served": portal_requests_total,
                 },
             )
-
-        res_now = collect_resource_metrics(
-            db_path=target_db,
-            home_root=home_root,
-            runs_dir=config.runs_dir,
-        )
-        write_heartbeat(
-            config.runs_dir,
-            {
-                "ts": utc_now_iso(),
-                "pid": os.getpid(),
-                "run_date": logger.run_date,
-                "cycle": total_cycles,
-                "collect_ok": collect_all_ok,
-                "consecutive_failures": consecutive_failures,
-                "process_rss_mb": res_now["process_rss_mb"],
-                "sqlite_db_bytes": res_now["sqlite_db_bytes"],
-                "last_report_date": last_report_date,
-                "provider_switches": provider_switches_total,
-                "portal_requests_served": portal_requests_total,
-            },
-        )
-        save_supervisor_state(
-            config.runs_dir,
-            {
-                "updated_at": utc_now_iso(),
-                "total_cycles": total_cycles,
-                "last_report_date": last_report_date,
-                "provider_switches": provider_switches_total,
-                "portal_requests_served": portal_requests_total,
-                "report_turns_count": report_turns_count,
-                "telegram_offset": telegram_offset,
-            },
-        )
-        if sup_cfg.status_page_out_dir is not None:
-            write_status_page(
-                db_path=target_db,
-                runs_dir=config.runs_dir,
-                out_dir=sup_cfg.status_page_out_dir,
+            save_supervisor_state(
+                config.runs_dir,
+                {
+                    "updated_at": utc_now_iso(),
+                    "total_cycles": total_cycles,
+                    "last_report_date": last_report_date,
+                    "provider_switches": provider_switches_total,
+                    "portal_requests_served": portal_requests_total,
+                    "report_turns_count": report_turns_count,
+                    "telegram_offset": telegram_offset,
+                },
             )
+            if sup_cfg.status_page_out_dir is not None:
+                write_status_page(
+                    db_path=target_db,
+                    runs_dir=config.runs_dir,
+                    out_dir=sup_cfg.status_page_out_dir,
+                )
 
-        # Refreshes summary.json for the day after every cycle.
-        replay_run_logs(logger.run_dir, db_path=target_db)
+            # Refreshes summary.json for the day after every cycle.
+            replay_run_logs(logger.run_dir, db_path=target_db)
 
-        if sup_cfg.max_cycles > 0 and cycles >= sup_cfg.max_cycles:
-            break
-        if deadline_mono is not None and time.monotonic() >= deadline_mono:
-            break
+            if sup_cfg.max_cycles > 0 and cycles >= sup_cfg.max_cycles:
+                break
+            if deadline_mono is not None and time.monotonic() >= deadline_mono:
+                break
 
-        sleep_sec = sup_cfg.collect_interval_seconds
-        if consecutive_failures > 0:
-            backoff = compute_backoff_seconds(
-                consecutive_failures,
-                base_seconds=sup_cfg.failure_backoff_base_seconds,
-                cap_seconds=sup_cfg.failure_backoff_cap_seconds,
-            )
-            sleep_sec = min(sleep_sec, backoff) if sleep_sec > 0 else backoff
-        if deadline_mono is not None:
-            remaining = max(0.0, deadline_mono - time.monotonic())
-            sleep_sec = min(sleep_sec, remaining)
-        if sleep_sec > 0:
-            sleep_fn(sleep_sec)
+            sleep_sec = sup_cfg.collect_interval_seconds
+            if consecutive_failures > 0:
+                backoff = compute_backoff_seconds(
+                    consecutive_failures,
+                    base_seconds=sup_cfg.failure_backoff_base_seconds,
+                    cap_seconds=sup_cfg.failure_backoff_cap_seconds,
+                )
+                sleep_sec = min(sleep_sec, backoff) if sleep_sec > 0 else backoff
+            if deadline_mono is not None:
+                remaining = max(0.0, deadline_mono - time.monotonic())
+                sleep_sec = min(sleep_sec, remaining)
+            if sleep_sec > 0:
+                sleep_fn(sleep_sec)
 
-    logger.log("supervisor_stop", {"cycles": cycles, "total_cycles": resumed_cycles + cycles})
-    return replay_run_logs(logger.run_dir, db_path=target_db)
+        logger.log("supervisor_stop", {"cycles": cycles, "total_cycles": resumed_cycles + cycles})
+        return replay_run_logs(logger.run_dir, db_path=target_db)
+    except _PlannedStop:
+        state = load_supervisor_state(config.runs_dir)
+        state.update({"clean_stop": True, "stopped_at": utc_now_iso(), "stopped_pid": os.getpid()})
+        save_supervisor_state(config.runs_dir, state)
+        logger.log("supervisor_stop", {"reason": "sigterm", "pid": os.getpid(), "cycles": cycles})
+        return {"stopped": "sigterm", "cycles": cycles}
+    finally:
+        if previous_handler is not None:
+            signal.signal(signal.SIGTERM, previous_handler)
+
+
+class _PlannedStop(BaseException):
+    """Raised by the SIGTERM handler so the loop stops where it is and records a clean stop."""

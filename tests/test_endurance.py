@@ -104,3 +104,48 @@ def test_supervisor_cycles_and_resource_probe(tmp_path: Path, monkeypatch) -> No
         runs_dir=cfg.runs_dir,
     )
     assert res["sqlite_db_bytes"] > 0
+
+
+def test_sigterm_records_a_clean_stop_and_the_next_start_is_not_reported(tmp_path, monkeypatch) -> None:
+    """systemd restarts with SIGTERM: a planned stop is recorded, so the next start stays out of
+    error reporting; a start after an exit that recorded nothing is reported as a warning."""
+    import signal
+
+    from night_shift.endurance import load_supervisor_state, save_supervisor_state
+    from night_shift.observability import classify_event
+
+    assert classify_event("supervisor_start", {"previous_exit": "clean"}) is None
+    assert classify_event("supervisor_start", {"previous_exit": "first_start"}) is None
+    assert classify_event("supervisor_start", {"previous_exit": "unclean"}) == "warning"
+    assert classify_event("supervisor_stop", {"reason": "sigterm"}) is None
+
+    monkeypatch.setenv("NIGHT_SHIFT_DB_PATH", str(tmp_path / "night_shift.db"))
+    monkeypatch.setenv("NIGHT_SHIFT_RUNS_DIR", str(tmp_path / "runs"))
+    cfg = NightShiftConfig.from_env(root=tmp_path)
+    init_db(cfg.db_path)
+    monkeypatch.setattr("night_shift.endurance.run_openminion_doctor", lambda *a, **kw: {"ok": True, "counts": {}})
+    sup = SupervisorConfig(duration_minutes=0.0, collect_interval_seconds=1.0, diag_interval_seconds=0.0,
+                           max_cycles=5, check_turn=False)
+    root = tmp_path
+    save_supervisor_state(cfg.runs_dir, {"total_cycles": 5, "clean_stop": False})
+    before = signal.getsignal(signal.SIGTERM)
+
+    def sleep_then_sigterm(_s: float) -> None:
+        signal.raise_signal(signal.SIGTERM)
+
+    with _fixture_client() as client:
+        summary = run_supervisor(cfg, sup_cfg=sup, home_root=root, http_client=client, sleep_fn=sleep_then_sigterm)
+    assert summary["stopped"] == "sigterm"
+    state = load_supervisor_state(cfg.runs_dir)
+    assert state["clean_stop"] is True
+    events = [json.loads(l) for p in cfg.runs_dir.glob("*/events.jsonl") for l in p.read_text().splitlines()]
+    starts = [e for e in events if e["event_type"] == "supervisor_start"]
+    assert starts[-1]["previous_exit"] == "unclean"
+    assert any(e["event_type"] == "supervisor_stop" and e.get("reason") == "sigterm" for e in events)
+    assert signal.getsignal(signal.SIGTERM) == before
+
+    with _fixture_client() as client:
+        run_supervisor(cfg, sup_cfg=sup, home_root=root, http_client=client, sleep_fn=sleep_then_sigterm)
+    events = [json.loads(l) for p in cfg.runs_dir.glob("*/events.jsonl") for l in p.read_text().splitlines()]
+    starts = [e for e in events if e["event_type"] == "supervisor_start"]
+    assert starts[-1]["previous_exit"] == "clean"

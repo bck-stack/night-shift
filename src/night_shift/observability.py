@@ -177,7 +177,14 @@ def classify_event(event_type: str, payload: dict[str, Any]) -> str | None:
         # on a day with nothing to merge) is routine and stays in the run log and on the
         # status page; as an info event it reopened the same issue every morning.
         return None if payload.get("ok") else "warning"
-    if event_type in {"kill_switch_audit", "supervisor_start", "supervisor_stop"}:
+    if event_type == "supervisor_start":
+        # A start after a recorded SIGTERM stop is a planned deploy and stays in the run log and
+        # on the status page. A start after an exit that recorded nothing is a crash, an OOM
+        # kill or a power loss.
+        return "warning" if payload.get("previous_exit") == "unclean" else None
+    if event_type == "supervisor_stop":
+        return None
+    if event_type == "kill_switch_audit":
         return "info"
     return None
 
