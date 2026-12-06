@@ -132,7 +132,7 @@ A Portal key arrived on the evening of 4 Dec. Before changing the running agent 
 
 ### Process starts on the VM (all planned)
 
-Every start is a `supervisor_start` event in `runs/<date>/events.jsonl`. The only automatic restart by systemd was the deliberate `kill -9` test; its counter (`NRestarts`) has read `0` after every deploy since.
+Every start is a `supervisor_start` event in `runs/<date>/events.jsonl`; since 6 Dec it also says whether the previous run stopped cleanly (`previous_exit`), and only a start after an unrecorded exit is reported as a problem. The only automatic restart by systemd was the deliberate `kill -9` test; its counter (`NRestarts`) has read `0` after every deploy since.
 
 | UTC | Why |
 |---|---|
@@ -147,6 +147,7 @@ Every start is a `supervisor_start` event in `runs/<date>/events.jsonl`. The onl
 | 5 Dec 09:27 | Deploy of items 14 to 16 (metric bound to each report line, verifier retry after OpenMinion's task-entry clarification, routine `memctl` cycles kept out of error reporting) and of Portal timeouts recorded as measurements |
 | 6 Dec 17:32 | Deploy of item 17 (verifier request and single audit tool) |
 | 6 Dec 17:38 | Deploy of the error-report filter fix: the Portal comparison's own timeout line was still reported, because the SDK keeps the format string in `logentry.message` and the rendered line in `logentry.formatted` |
+| 6 Dec 18:10 (two starts) | Deploy of the clean-stop record: `systemctl restart` sends SIGTERM, which the supervisor did not handle, so every planned restart looked like a crash and reopened the same error-report issue. The first start after the deploy still reads `previous_exit: unclean` (the old code never recorded a stop); the second, after a recorded SIGTERM stop, reads `clean` and sends nothing |
 
 ## Behaviours We Had To Design Around (not bugs)
 
