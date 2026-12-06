@@ -19,7 +19,7 @@ Node operators can send `/watch <node address>` to [@Night_Shift_2026_bot](https
 
 | Check | Evidence |
 |---|---|
-| Source code | This repository, MIT. `src/night_shift/` (collectors, agent, grounding, incidents, supervisor, status page, Portal probe), `tests/` (175 tests, offline) |
+| Source code | This repository, MIT. `src/night_shift/` (collectors, agent, grounding, incidents, supervisor, status page, Portal probe), `tests/` (182 tests, offline) |
 | Meaningful PyClaw / OpenMinion use | `Agent` + `APIRuntime` write and verify the report ([`agent.py`](../src/night_shift/agent.py)); `@tool(dangerous=True)` + `approval_callback` with a UTC expiry gate incident notes and `Handoff` sends anomalies to an `investigator` ([`incidents.py`](../src/night_shift/incidents.py)); `MemoryService` keeps one fact per report in `agent:night-shift`; `memctl consolidate` daily and `openminion doctor --json` hourly; session timelines and durable approvals feed the status page |
 | Real model runs | Every morning report since 3 Dec is drafted by a model (OpenRouter, Gemini 2.5 Flash-Lite) and checked by a verifier subagent; since 4 Dec 23:11 UTC the same prompt also runs on Cortensor Portal `gemma4` side by side; a daily probe sends one request to each Portal model (`gemma4`, `oss-20b`, `oss-120b`, `qwen`). Logged per run in `runs/<date>/events.jsonl` on the VM and summarised on the status page |
 | Reproducibility | `pytest` (no keys, about 2 minutes); `night-shift replay runs/sample-soak` replays a recorded run; [`deploy/setup-vm.sh`](../deploy/setup-vm.sh) and the systemd units rebuild the VM setup |
