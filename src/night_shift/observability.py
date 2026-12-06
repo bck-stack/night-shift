@@ -102,7 +102,10 @@ def is_portal_compare_echo(event: Any) -> bool:
     log line would only be a second copy of the same measurement."""
     if not isinstance(event, dict):
         return False
-    msg = str((event.get("logentry") or {}).get("message") or event.get("message") or "")
+    # sentry_sdk's logging integration puts the format string ("... session_id=%s ...") in
+    # logentry.message and the rendered line in logentry.formatted; read the rendered one.
+    entry = event.get("logentry") or {}
+    msg = str(entry.get("formatted") or entry.get("message") or event.get("message") or "")
     return msg.startswith("gateway turn failed") and "-portal " in (msg + " ")
 
 

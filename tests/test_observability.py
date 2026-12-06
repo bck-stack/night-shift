@@ -104,3 +104,42 @@ def test_portal_compare_echo_from_openminion_is_dropped_but_other_gateway_failur
     assert obs.is_portal_compare_echo(other) is False
     assert obs._before_send(echo, None) is None
     assert obs._before_send(other, None) is not None
+
+
+
+def test_portal_echo_filter_drops_the_real_sdk_log_event_and_keeps_others() -> None:
+    """End to end through sentry_sdk's logging integration, as on the VM on 6 Dec: the SDK puts
+    the format string in logentry.message and the rendered line in logentry.formatted."""
+    import logging
+
+    import sentry_sdk
+    from sentry_sdk.integrations.logging import LoggingIntegration
+    from sentry_sdk.transport import Transport
+
+    from night_shift.observability import _before_send
+
+    sent: list[dict] = []
+
+    class Capture(Transport):
+        def capture_envelope(self, envelope):  # noqa: ANN001
+            for item in envelope.items:
+                if item.type == "event":
+                    sent.append(item.payload.json)
+
+    sentry_sdk.init(
+        dsn="https://key@o0.ingest.sentry.io/0",
+        transport=Capture,
+        before_send=_before_send,
+        integrations=[LoggingIntegration(level=logging.INFO, event_level=logging.WARNING)],
+        default_integrations=False,
+    )
+    try:
+        log = logging.getLogger("openminion.gateway.night-shift")
+        fmt = "gateway turn failed channel=%s target=%s session_id=%s run_id=%s request_id=%s error=%s"
+        log.warning(fmt, "console", "api-user", "morning-2026-12-06-portal", "r1", "q1", "")
+        log.warning(fmt, "console", "api-user", "morning-2026-12-06", "r2", "q2", "boom")
+        sentry_sdk.flush(2)
+    finally:
+        sentry_sdk.init(dsn=None)
+    titles = [e["logentry"]["formatted"] for e in sent]
+    assert len(titles) == 1 and "session_id=morning-2026-12-06 " in titles[0]
