@@ -325,7 +325,7 @@ def test_verifier_subagent_corrects_and_blocks_and_portal_compares(tmp_path: Pat
 
     def handle_llm(_path: str, req_json: dict) -> tuple[int, dict]:
         msgs = "\n".join(str(m.get("content", "")) for m in req_json.get("messages", []))
-        if "Reply starting with APPROVED:, CORRECTED:, or BLOCKED:" in msgs:
+        if "starting with APPROVED:, CORRECTED:, or BLOCKED:" in msgs:
             text = "CORRECTED: Cortensor Night Shift — 2026-12-02\n- Chain: 120 blocks.\n- Nodes: 20 active.\n- Portal: ok.\nWhat changed since yesterday: active nodes +2.\nIncidents: No incidents."
         else:
             text = "Cortensor Night Shift — 2026-12-02\n- Chain: 120 blocks, fake 999% surge."

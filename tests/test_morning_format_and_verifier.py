@@ -104,8 +104,11 @@ def test_console_script_found_next_to_venv_python_even_if_python_is_a_symlink(tm
 
 def test_verifier_prompt_masks_any_report_date(monkeypatch) -> None:
     prompts: list[str] = []
+    drafts: list[str] = []
 
-    def build(**_kw):
+    def build(**kw):
+        drafts.append(kw["draft_text"])
+
         def run(prompt, **_k):
             prompts.append(prompt)
             return SimpleNamespace(text="APPROVED: ok", stats={}, run_id="r1")
@@ -123,8 +126,11 @@ def test_verifier_prompt_masks_any_report_date(monkeypatch) -> None:
         session_id="morning-2027-01-15",
         grounding=GroundingResult(ok=True, checked_numbers=[], ungrounded_numbers=[], allowed_count=0),
     )
-    assert "2027-01-15" not in prompts[0]
-    assert "Cortensor Night Shift — <REPORT_DATE>" in prompts[0]
+    assert "2027-01-15" not in drafts[0]
+    assert "Cortensor Night Shift — <REPORT_DATE>" in drafts[0]
+    # The request the entry step must quote stays one short line; the data comes from tools.
+    assert prompts[0] == agent_mod.VERIFIER_REQUEST
+    assert len(prompts[0]) < 200 and "{" not in prompts[0]
 
 
 def test_template_writes_block_time_like_the_model_does() -> None:

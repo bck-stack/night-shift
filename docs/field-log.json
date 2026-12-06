@@ -2,6 +2,15 @@
   "note": "Real events from the VM run, newest first. Times are UTC. Each fix shipped with tests; details in docs/FIELD-REPORT.md.",
   "entries": [
     {
+      "seen_at": "2026-12-06T09:09Z",
+      "source": "error reports + OpenMinion telemetry",
+      "saw": "The verifier subagent answered 'I could not safely update the task conditions' on 5 and 6 Dec in both attempts, so it had not audited a report since 5 Dec. Telemetry showed brain.task_context.rejected; reproduced locally with the VM's real metrics, the entry step failed validation: a quoted task condition (the inline metrics JSON) was over OpenMinion's 1,024-character cap.",
+      "did": "The verifier now gets a one-line request and one read-only tool, get_audit_inputs, that returns the draft with the stored metrics. Two more entry rules surfaced and are avoided: one task_update per response (parallel tool calls were rejected) and 'today's' read as an exact-date need.",
+      "result": "Same real data: 0 of 4 runs reached the audit before, 4 of 4 after (3 approved, 1 blocked). Written up as item 17 in the field report, with feedback for OpenMinion.",
+      "fixed_at": "",
+      "commit": "(this deploy)"
+    },
+    {
       "seen_at": "2026-12-05T09:17Z",
       "source": "morning report",
       "saw": "The report said 'blocks +18742', but the 4 Dec report had shown 3,150,413 blocks and today's showed 3,167,660 (17,247 apart). The 4 Dec model draft had put the latest block height on the 'Chain: ... blocks' line; total blocks at that minute was 3,148,918. Both numbers were stored, so the grounding scan passed.",

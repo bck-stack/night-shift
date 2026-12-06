@@ -277,25 +277,39 @@ def build_night_shift_agent(
     )
 
 
+# The audit request stays one short sentence and the draft and numbers come from one read-only
+# tool. OpenMinion's entry step turns the request into a task_update whose quoted conditions are
+# capped at 1024 characters each. With the metrics JSON inline the model quoted it as a
+# condition, the update failed validation ("string_too_long") and the entry answered "could not
+# safely update the task conditions" instead of auditing: every day from 5 Dec, when the stored
+# metrics grew past that size. The entry step also accepts only one task_update per response, and
+# it adds the field to every tool, so two tools called in parallel are rejected too: one tool.
+VERIFIER_REQUEST = (
+    "Audit the stored report draft: call get_audit_inputs once, compare every number in the "
+    "draft with the stored metrics, then reply starting with APPROVED:, CORRECTED:, or BLOCKED:."
+)
+
+
 def build_verifier_agent(
     *,
     runtime: APIRuntime | None = None,
     session_id: str = "night-shift-verifier",
     metrics_snapshot_json: str = "{}",
+    draft_text: str = "",
 ) -> Agent[str, str]:
-    """Instantiate the read-only numeric verifier subagent with metric lookup tool."""
+    """Instantiate the read-only numeric verifier subagent with draft and metric lookup tools."""
 
     @tool(min_scope="READ_ONLY", idempotent=True)
-    def get_verified_metrics_snapshot() -> str:
-        """Return the exact stored Cortensor metrics snapshot from SQLite for numeric comparison."""
-        return metrics_snapshot_json
+    def get_audit_inputs() -> str:
+        """Return today's report draft and the exact stored Cortensor metrics and baselines from SQLite."""
+        return f"REPORT DRAFT:\n{draft_text}\n\nSTORED METRICS AND BASELINES (JSON):\n{metrics_snapshot_json}"
 
     return Agent(
         name="verifier",
         agent_id="verifier",
         session_id=session_id,
         instructions=VERIFIER_INSTRUCTIONS,
-        tools=[get_verified_metrics_snapshot],
+        tools=[get_audit_inputs],
         runtime=runtime,
     )
 
@@ -518,22 +532,18 @@ def verify_morning_report_with_subagent(
             final_body=draft_text,
         )
 
+    # Dates are not metrics; mask them so the verifier does not judge the title's digits.
+    scrubbed_draft = mask_iso_dates(draft_text, "<REPORT_DATE>")
     verifier = build_verifier_agent(
         runtime=runtime,
         session_id=f"{session_id}-verifier",
         metrics_snapshot_json=json.dumps({"metrics": flat_metrics, "baselines": baselines_summary}, sort_keys=True),
+        draft_text=(
+            f"{scrubbed_draft}\n\n"
+            f"Numeric grounding scan: ok={grounding.ok}, ungrounded_tokens={grounding.ungrounded_numbers}"
+        ),
     )
-    # Dates are not metrics; mask them so the verifier does not judge the title's digits.
-    scrubbed_draft = mask_iso_dates(draft_text, "<REPORT_DATE>")
-    prompt = (
-        "Audit the following report draft strictly against the numbers in the JSON below.\n"
-        "Draft:\n"
-        f"{scrubbed_draft}\n\n"
-        f"Numeric grounding scan: ok={grounding.ok}, ungrounded_tokens={grounding.ungrounded_numbers}\n"
-        f"Exact metrics JSON:\n{json.dumps(flat_metrics, sort_keys=True)}\n"
-        f"Baselines JSON:\n{json.dumps(baselines_summary, sort_keys=True)}\n"
-        "Reply starting with APPROVED:, CORRECTED:, or BLOCKED:."
-    )
+    prompt = VERIFIER_REQUEST
     try:
         res = verifier.run(prompt, session_id=f"{session_id}-verifier", timeout_seconds=90.0)
         reply = _unwrap_agent_text(res.text)
@@ -567,6 +577,21 @@ def verify_morning_report_with_subagent(
                 tokens=toks,
                 llm_calls_count=calls,
             )
+        # The verifier found a problem but its rewrite is not grounded either: keep the draft out
+        # (the caller sends the deterministic report) and record it as a block, not as noise.
+        return VerifierOutcome(
+            ran=True,
+            verdict="blocked",
+            reason=f"correction rejected, ungrounded numbers {re_ground.ungrounded_numbers[:5]}"
+            if candidate
+            else "correction was empty",
+            corrected=False,
+            original_body=draft_text,
+            final_body=draft_text,
+            run_id=res.run_id,
+            tokens=toks,
+            llm_calls_count=calls,
+        )
     if upper.startswith("BLOCKED:"):
         return VerifierOutcome(
             ran=True,
