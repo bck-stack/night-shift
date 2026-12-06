@@ -374,7 +374,7 @@ def _render_portal_probe(probe: dict[str, Any]) -> str:
             for d in reversed(days)
         )
     else:
-        rows = f"<tr><td colspan='{len(models) + 1}'>First probe runs at 10:30 UTC.</td></tr>"
+        rows = f"<tr><td colspan='{len(models) + 1}'>First probe runs at 08:30 UTC.</td></tr>"
     return f"""
     <section class="card" id="portal-health">
       <h2>Cortensor Portal health (daily probe)</h2>

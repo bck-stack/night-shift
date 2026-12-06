@@ -30,6 +30,21 @@ def _fmt(value: float) -> str:
     return f"{value:.1f}"
 
 
+def axis_ticks(lo: float, hi: float, fmt=None) -> list[tuple[float, str]]:
+    """Bottom, middle and top gridline values with labels that never repeat.
+
+    A range of 18 to 19 nodes has its middle line at 18.5; whole-number labels
+    printed it as "18", so the axis read 19 / 18 / 18. When rounding makes two
+    labels equal, every label gets one decimal.
+    """
+    fmt = fmt or _fmt
+    values = [lo, lo + (hi - lo) * 0.5, hi]
+    labels = [fmt(v) for v in values]
+    if len(set(labels)) < len(labels):
+        labels = [f"{v:,.1f}" for v in values]
+    return list(zip(values, labels))
+
+
 def _axis_start(now: datetime, days: int, since: datetime | None) -> datetime:
     """The x axis starts at the run's first start when that is inside the window."""
     earliest = now - timedelta(days=days)
@@ -106,12 +121,11 @@ def line_chart_svg(
     )
 
     grid = ""
-    for frac in (0.0, 0.5, 1.0):
-        value = lo + (hi - lo) * frac
+    for value, tick_label in axis_ticks(lo, hi):
         gy = y(value)
         grid += (
             f"<line x1='{PAD_LEFT}' x2='{WIDTH - PAD_RIGHT}' y1='{gy:.1f}' y2='{gy:.1f}' stroke='#e4e0d6' />"
-            f"<text x='{PAD_LEFT - 6}' y='{gy + 4:.1f}' text-anchor='end'>{html.escape(_fmt(value))}</text>"
+            f"<text x='{PAD_LEFT - 6}' y='{gy + 4:.1f}' text-anchor='end'>{html.escape(tick_label)}</text>"
         )
     day = start.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
     while day <= now:

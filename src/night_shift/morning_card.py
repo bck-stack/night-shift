@@ -11,7 +11,7 @@ from typing import Any
 import httpx
 from PIL import Image, ImageDraw, ImageFont
 
-from night_shift.charts import window_points
+from night_shift.charts import axis_ticks, window_points
 from night_shift.config import NightShiftConfig
 from night_shift.status_page import collect_status_data
 from night_shift.storage import get_last_report
@@ -81,11 +81,10 @@ def _line_panel(
     def y(value: float) -> float:
         return py1 - (py1 - py0) * (value - lo) / (hi - lo)
 
-    for frac in (0.0, 0.5, 1.0):
-        value = lo + (hi - lo) * frac
+    for value, label in axis_ticks(lo, hi, _fmt):
         gy = y(value)
         draw.line((px0, gy, px1, gy), fill=GRID, width=1)
-        draw.text((px0 - 8, gy), _fmt(value), font=_font(15), fill=MUTED, anchor="rm")
+        draw.text((px0 - 8, gy), label, font=_font(15), fill=MUTED, anchor="rm")
     for hours in (0, 6, 12, 18, 24):
         at = start + timedelta(hours=hours)
         draw.text((x(at), py1 + 8), at.strftime("%H:%M"), font=_font(15), fill=MUTED, anchor="ma")

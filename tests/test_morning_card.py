@@ -91,3 +91,13 @@ def test_a_refused_card_is_logged_and_retried_next_run(tmp_path, monkeypatch) ->
     assert retried["ok"]
     lines = [json.loads(x) for x in (cfg.runs_dir / "morning-cards.jsonl").read_text(encoding="utf-8").splitlines()]
     assert [x["ok"] for x in lines] == [False, True]
+
+
+def test_axis_labels_never_repeat_when_the_range_is_one_node():
+    from night_shift.charts import axis_ticks
+    from night_shift.morning_card import _fmt
+
+    labels = [label for _, label in axis_ticks(18.0, 19.0, _fmt)]
+    assert labels == ["18.0", "18.5", "19.0"]
+    assert [label for _, label in axis_ticks(3.0, 9.0, _fmt)] == ["3.0", "6.0", "9.0"]
+    assert [label for _, label in axis_ticks(100.0, 300.0)] == ["100", "200", "300"]
