@@ -33,7 +33,7 @@ Every judging criterion with its evidence is on one page: [`docs/JUDGES.md`](doc
    cp .env.example .env
    pytest -v
    ```
-   Expected summary: `184 passed` (all collectors, grounding checks, anomaly rules, approval gates, supervisor recovery, verifier subagent, fallback chain, `/watch`, and status page tests run offline against recorded real fixtures and local mock HTTP servers).
+   Expected summary: `189 passed` (all collectors, grounding checks, anomaly rules, approval gates, supervisor recovery, verifier subagent, fallback chain, `/watch`, and status page tests run offline against recorded real fixtures and local mock HTTP servers).
 
 2. **Offline replay of the recorded sample soak (`runs/sample-soak/`, ~37 minutes of 5-minute collection cycles, 61 events)**:
    ```bash

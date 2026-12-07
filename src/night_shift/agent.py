@@ -41,7 +41,7 @@ MORNING_INSTRUCTIONS = (
     "- Chain: <blocks> blocks, <tx> tx today.\n"
     "- Block time: <seconds>s avg.\n"
     "- Nodes: <active> active / <registered> registered.\n"
-    "- Portal: ok|degraded, <sessions> sessions.\n"
+    "- Portal: <copy the Portal line given in the prompt, word for word>\n"
     "(optionally one or two more '- ' lines for other notable metrics)\n"
     "What changed since yesterday: <one sentence>\n"
     "Incidents: <one sentence>\n"
@@ -428,6 +428,59 @@ def compute_yesterday_deltas(
     return f"What changed since yesterday: {', '.join(parts)}.", allowed
 
 
+PROBE_ANSWERED_KEY = "portal_probe.models_answered_today"
+PROBE_TRIED_KEY = "portal_probe.models_tried_today"
+
+
+def add_probe_metrics(flat_metrics: dict[str, float], runs_dir: Path, report_date: str) -> None:
+    """Put today's portal probe (how many models really answered) next to the stored metrics.
+
+    The portal's own health endpoint said "ok" on 7 Dec while three of the four probed models
+    gave no answer, and the report printed only the "ok". With these two values in the metric
+    set, the report states both, and the grounding scan and the verifier can check them.
+    """
+    from night_shift.portal_probe import load_probe_history
+
+    for day in load_probe_history(runs_dir, days=2).get("days") or []:
+        if day.get("date") == report_date and day.get("results"):
+            results = list(day["results"].values())
+            flat_metrics[PROBE_TRIED_KEY] = float(len(results))
+            flat_metrics[PROBE_ANSWERED_KEY] = float(sum(1 for r in results if r.get("ok")))
+
+
+def portal_report_line(flat_metrics: dict[str, float]) -> str | None:
+    """The report's Portal line, built from stored values only."""
+    portal_ok = flat_metrics.get("portal.healthy")
+    if portal_ok is None:
+        return None
+    state = "ok" if portal_ok >= 1.0 else "degraded"
+    tracked_sess = flat_metrics.get("portal.tracked_sessions")
+    sess_note = f", {int(tracked_sess)} sessions" if tracked_sess is not None else ""
+    line = f"- Portal: health check {state}{sess_note}"
+    tried = flat_metrics.get(PROBE_TRIED_KEY)
+    answered = flat_metrics.get(PROBE_ANSWERED_KEY)
+    if tried and answered is not None:
+        line += f"; model probe today: {int(answered)} of {int(tried)} models answered"
+    return line + "."
+
+
+def apply_portal_line(text: str, line: str | None) -> str:
+    """Replace the draft's Portal line with the stored-value line (or add it before the
+    'What changed' line), so the model cannot drop or soften the probe result."""
+    if not line or not text.strip():
+        return text
+    rows = text.splitlines()
+    for i, row in enumerate(rows):
+        if row.strip().startswith("- Portal:"):
+            rows[i] = line
+            return "\n".join(rows)
+    for i, row in enumerate(rows):
+        if row.strip().startswith("What changed since yesterday:"):
+            rows.insert(i, line)
+            return "\n".join(rows)
+    return text
+
+
 def format_grounded_fallback_report(
     report_date: str,
     flat_metrics: dict[str, float],
@@ -442,9 +495,6 @@ def format_grounded_fallback_report(
     block_ms = flat_metrics.get("explorer.average_block_time_ms")
     active_nodes = flat_metrics.get("dashboard.active_nodes_5m")
     total_nodes = flat_metrics.get("dashboard.total_nodes_registered")
-    portal_ok = flat_metrics.get("portal.healthy")
-    tracked_sess = flat_metrics.get("portal.tracked_sessions")
-
     lines = [f"Cortensor Night Shift — {report_date}"]
     if blocks is not None and tx_today is not None:
         lines.append(f"- Chain: {int(blocks)} blocks, {int(tx_today)} tx today.")
@@ -452,10 +502,9 @@ def format_grounded_fallback_report(
         lines.append(f"- Block time: {round(block_ms / 1000.0, 2):g}s avg.")
     if active_nodes is not None and total_nodes is not None:
         lines.append(f"- Nodes: {int(active_nodes)} active / {int(total_nodes)} registered.")
-    if portal_ok is not None:
-        state = "ok" if portal_ok >= 1.0 else "degraded"
-        sess_note = f", {int(tracked_sess)} sessions" if tracked_sess is not None else ""
-        lines.append(f"- Portal: {state}{sess_note}.")
+    p_line = portal_report_line(flat_metrics)
+    if p_line:
+        lines.append(p_line)
     if len(lines) == 1:
         lines.append("- No stored metrics available yet.")
     lines.append(yesterday_line)
@@ -727,6 +776,8 @@ def generate_morning_report(
 
     latest = get_latest_metrics(target_db)
     flat_metrics = {k: float(v["value"]) for k, v in latest.items()}
+    add_probe_metrics(flat_metrics, config.runs_dir, report_date)
+    p_line = portal_report_line(flat_metrics)
 
     extra_values: list[float] = []
     baselines_summary: dict[str, dict[str, float]] = {}
@@ -770,6 +821,7 @@ def generate_morning_report(
         f"Rolling baselines:\n{json.dumps(baselines_summary, indent=2, sort_keys=True)}\n"
         f"Delta hint: {yesterday_line}\n"
         f"Incidents hint: {incidents_line}\n"
+        f"{('Portal line (copy it word for word): ' + p_line + chr(10)) if p_line else ''}"
         f"Previous report date: {last_rep['report_date'] if last_rep else 'none'}.\n"
         + (f"Memory continuity hint: {mem_hint}\n" if mem_hint else "")
         + (f"Public status URL: {config.public_status_url}\n" if config.public_status_url else "")
@@ -862,6 +914,7 @@ def generate_morning_report(
                 status_url=config.public_status_url,
             )
 
+        draft_text = apply_portal_line(draft_text, p_line)
         grounding = verify_report_grounding(
             draft_text, flat_metrics, extra_values=extra_values
         )
@@ -884,7 +937,7 @@ def generate_morning_report(
                 retry_res = retry_agent.run(
                     retry_prompt, session_id=session_id, timeout_seconds=120.0
                 )
-                draft_text = _unwrap_agent_text(retry_res.text)
+                draft_text = apply_portal_line(_unwrap_agent_text(retry_res.text), p_line)
                 run_id = retry_res.run_id or run_id
                 grounding = verify_report_grounding(
                     draft_text, flat_metrics, extra_values=extra_values
@@ -916,7 +969,7 @@ def generate_morning_report(
                 grounding=grounding,
             )
         if verifier_outcome.corrected:
-            draft_text = verifier_outcome.final_body
+            draft_text = apply_portal_line(verifier_outcome.final_body, p_line)
             grounding = verify_report_grounding(
                 draft_text, flat_metrics, extra_values=extra_values
             )
