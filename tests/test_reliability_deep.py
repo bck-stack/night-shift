@@ -408,3 +408,48 @@ def test_phone_report_format_and_telegram_splitting(tmp_path: Path) -> None:
     long_text = "\n".join(f"line-{i:04d} " + ("x" * 60) for i in range(120))
     chunks = split_telegram_message(long_text, max_len=1000)
     assert len(chunks) > 5 and all(len(c) <= 1000 for c in chunks)
+
+
+def test_portal_side_by_side_turn_runs_after_the_report_is_sent(tmp_path: Path, monkeypatch) -> None:
+    """A slow Portal turn must never delay the morning report: send first, then compare."""
+    import night_shift.agent as agent_mod
+    from night_shift.telegram import TelegramDeliveryResult
+
+    db_path = tmp_path / "night_shift.db"
+    init_db(db_path)
+    record_snapshot(
+        db_path,
+        collected_at="2026-12-02T12:00:00Z",
+        source="dashboard",
+        endpoint="/active",
+        status_code=200,
+        latency_ms=10.0,
+        ok=True,
+        metrics={"dashboard.active_nodes_5m": 20.0, "explorer.total_blocks": 120.0},
+    )
+    order: list[str] = []
+    real_compare = agent_mod.run_portal_side_by_side_comparison
+
+    def fake_send(text: str, **_kw) -> TelegramDeliveryResult:
+        order.append("send")
+        return TelegramDeliveryResult(ok=True, status="sent", status_code=200, message_id=1, error=None)
+
+    def tracking_compare(*args, **kwargs):
+        order.append("portal")
+        return real_compare(*args, **kwargs)
+
+    monkeypatch.setattr(agent_mod, "send_telegram_message", fake_send)
+    monkeypatch.setattr(agent_mod, "run_portal_side_by_side_comparison", tracking_compare)
+    monkeypatch.setenv("CORTENSOR_API_KEY", "")
+    cfg = NightShiftConfig.from_env(root=tmp_path)
+    outcome = generate_morning_report(
+        cfg,
+        db_path=db_path,
+        runtime=None,
+        send_telegram=True,
+        now_local=datetime(2026, 12, 2, 12, 0, tzinfo=ZoneInfo("UTC")),
+        home_root=tmp_path,
+        force_portal_compare=True,
+    )
+    assert order == ["send", "portal"]
+    assert outcome.delivery is not None and outcome.delivery.ok

@@ -1125,19 +1125,6 @@ def generate_morning_report(
             )
             grounding = verify_report_grounding(draft_text, flat_metrics, extra_values=extra_values)
 
-        portal_cmp: PortalComparisonOutcome | None = None
-        if force_portal_compare or (config.cortensor_api_key.strip() and compare_portal_runtime is not None):
-            portal_cmp = run_portal_side_by_side_comparison(
-                config,
-                prompt=prompt,
-                flat_metrics=flat_metrics,
-                extra_values=extra_values,
-                primary_latency_ms=telemetry.latency_ms if telemetry else 0.0,
-                home_root=home_root or Path.cwd(),
-                session_id=session_id,
-                portal_runtime=compare_portal_runtime,
-            )
-
         # The verifier's verdict is about the model's draft. When that draft was replaced by the
         # deterministic report (format_fallback), the verdict no longer applies to what is sent.
         model_text_sent = used_model and format_fallback is None
@@ -1149,6 +1136,21 @@ def generate_morning_report(
                 bot_token=config.telegram_bot_token,
                 chat_id=config.telegram_chat_id,
                 client=telegram_client,
+            )
+
+        # The Portal side-by-side turn runs after the report is sent, so a slow Portal turn
+        # never delays the morning report.
+        portal_cmp: PortalComparisonOutcome | None = None
+        if force_portal_compare or (config.cortensor_api_key.strip() and compare_portal_runtime is not None):
+            portal_cmp = run_portal_side_by_side_comparison(
+                config,
+                prompt=prompt,
+                flat_metrics=flat_metrics,
+                extra_values=extra_values,
+                primary_latency_ms=telemetry.latency_ms if telemetry else 0.0,
+                home_root=home_root or Path.cwd(),
+                session_id=session_id,
+                portal_runtime=compare_portal_runtime,
             )
 
         timeline_excerpt: dict[str, Any] | None = None
