@@ -175,6 +175,7 @@ Every start is a `supervisor_start` event in `runs/<date>/events.jsonl`; since 6
 | 8 Dec 09:54 | Deploy of items 19 and 20 (freshness-refusal retry, prompt opening, layout keys, computed tail lines); five isolated runs on the VM with the 8 Dec data first; `previous_exit: clean`, resumed from cycle 499 |
 | 8 Dec 10:15 | Deploy of item 21, first part (third connect attempt for sends); `previous_exit: clean` |
 | 8 Dec 10:28 | Deploy of item 21, second part (a lost answer is settled from the channel page; checked first against the live channel with the real bot, read-only: the 8 Dec report found as post 11, an unsent text not found); `previous_exit: clean` |
+| 8 Dec 19:39 | Side-by-side Portal turn moved from `gemma4` (timed out 4 of 4 mornings in this turn) to `oss-20b` (answered the daily probe 6 of 6) and after the Telegram send, so it cannot delay the report; `gemma4` stays in the daily probe; `previous_exit: clean`, resumed from cycle 539 |
 
 ## Behaviours We Had To Design Around (not bugs)
 
