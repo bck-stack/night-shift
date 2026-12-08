@@ -160,6 +160,7 @@ Every start is a `supervisor_start` event in `runs/<date>/events.jsonl`; since 6
 | 6 Dec 17:38 | Deploy of the error-report filter fix: the Portal comparison's own timeout line was still reported, because the SDK keeps the format string in `logentry.message` and the rendered line in `logentry.formatted` |
 | 6 Dec 18:10 (two starts) | Deploy of the clean-stop record: `systemctl restart` sends SIGTERM, which the supervisor did not handle, so every planned restart looked like a crash and reopened the same error-report issue. The first start after the deploy still reads `previous_exit: unclean` (the old code never recorded a stop); the second, after a recorded SIGTERM stop, reads `clean` and sends nothing |
 | 7 Dec 09:52 | Deploy of item 18 (the Portal line states the health check and the day's model probe); `previous_exit: clean` |
+| 8 Dec 09:54 | Deploy of items 19 and 20 (freshness-refusal retry, prompt opening, layout keys, computed tail lines); five isolated runs on the VM with the 8 Dec data first; `previous_exit: clean`, resumed from cycle 499 |
 
 ## Behaviours We Had To Design Around (not bugs)
 
