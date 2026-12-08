@@ -40,5 +40,5 @@ Node operators can send `/watch <node address>` to [@Night_Shift_2026_bot](https
 | Item | Evidence |
 |---|---|
 | Bug reports with fix PRs | `memctl consolidate` needed a model key with nothing to do: [issue #969](https://github.com/openminion/openminion/issues/969), [PR #982](https://github.com/openminion/openminion/pull/982). `--demo` help described behaviour `run` does not have: [issue #968](https://github.com/openminion/openminion/issues/968), [PR #983](https://github.com/openminion/openminion/pull/983) |
-| Portal testing | Side by side on every morning report since 4 Dec 23:11 UTC, plus a daily probe of all four Portal models with latency, timeouts and grounding |
+| Portal testing | Side by side on every morning report since 4 Dec 23:11 UTC (the full OpenMinion turn on `gemma4` timed out at 120 s on each of 5 to 8 Dec, recorded as `portal_compare` in the run log), plus a daily probe of all four Portal models with latency, timeouts and grounding |
 | Tests and documentation | 197 offline tests; field report with the exact headings "Building Blocks Tested" and "What We Learned" |

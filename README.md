@@ -88,7 +88,7 @@ The **Building Blocks Tested** and **What We Learned** notes are in [`docs/FIELD
 ## Honest Limits
 
 - **Committed sample vs. live run**: `runs/sample-soak/` (61 events, ~37 minutes on 2 Dec) is the small offline sample that `replay` checks in CI. The 7-day run (3 Dec 08:02 to 10 Dec 08:02 UTC) runs on the always-on Linux VM (`deploy/night-shift.service`); its figures are on the status page and in the field report.
-- **Portal is measured, not primary**: Portal runs side by side on every report from 5 Dec; it does not draft the posted report because its response time does not yet fit the 90 s turn limit (figures in the field report).
+- **Portal is measured, not primary**: Portal runs side by side on every report from 5 Dec; it does not draft the posted report because its response time does not yet fit the turn limit: the side-by-side Portal turn (`gemma4` through a full OpenMinion turn) timed out at 120 s on every morning from 5 to 8 Dec, 4 of 4, while the direct daily probe of the same model answered on some days (figures in the field report).
 - **Public trust-layer `/validate` not open without auth**: Corgent/Bardiel validation requires authenticated router access; local SQLite numeric checks and the `verifier` subagent guard report accuracy in the meantime.
 - **Native OpenMinion `schedule` requires daemon**: In `single-process` mode `APIRuntime.scheduler_readiness()` reports `daemon_unreachable`, so Night Shift runs its own lightweight Python supervisor loop (`night-shift supervise`) to stay within `~145 MB` RSS.
 
