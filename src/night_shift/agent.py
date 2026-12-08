@@ -504,6 +504,28 @@ def apply_portal_line(text: str, line: str | None) -> str:
     return text
 
 
+def apply_fixed_lines(text: str, portal_line: str | None, yesterday_line: str, incidents_line: str) -> str:
+    """Put the stored-value lines into the model's draft: the Portal line, and the
+    'What changed since yesterday:' and 'Incidents:' lines, which Night Shift computes in full
+    from stored values. On 8 Dec the model's draft (with the right numbers) stopped after the
+    Portal line, failed the layout check and the deterministic report was sent instead.
+    Any version of those two lines the model wrote is replaced, so it cannot reword them either."""
+    if not text.strip():
+        return text
+    rows = [
+        r for r in text.splitlines()
+        if not r.strip().startswith(("What changed since yesterday:", "Incidents:"))
+    ]
+    while rows and not rows[-1].strip():
+        rows.pop()
+    tail = [yesterday_line, incidents_line]
+    if rows and rows[-1].strip().startswith("Status:"):
+        rows[-1:-1] = tail
+    else:
+        rows.extend(tail)
+    return apply_portal_line("\n".join(rows), portal_line)
+
+
 def format_grounded_fallback_report(
     report_date: str,
     flat_metrics: dict[str, float],
@@ -980,7 +1002,7 @@ def generate_morning_report(
                     status_url=config.public_status_url,
                 )
 
-        draft_text = apply_portal_line(draft_text, p_line)
+        draft_text = apply_fixed_lines(draft_text, p_line, yesterday_line, incidents_line)
         grounding = verify_report_grounding(
             draft_text, flat_metrics, extra_values=extra_values
         )
@@ -1003,7 +1025,9 @@ def generate_morning_report(
                 retry_res = retry_agent.run(
                     retry_prompt, session_id=session_id, timeout_seconds=120.0
                 )
-                draft_text = apply_portal_line(_unwrap_agent_text(retry_res.text), p_line)
+                draft_text = apply_fixed_lines(
+                    _unwrap_agent_text(retry_res.text), p_line, yesterday_line, incidents_line
+                )
                 run_id = retry_res.run_id or run_id
                 grounding = verify_report_grounding(
                     draft_text, flat_metrics, extra_values=extra_values
@@ -1046,7 +1070,7 @@ def generate_morning_report(
                 grounding=grounding,
             )
         if verifier_outcome.corrected:
-            draft_text = apply_portal_line(verifier_outcome.final_body, p_line)
+            draft_text = apply_fixed_lines(verifier_outcome.final_body, p_line, yesterday_line, incidents_line)
             grounding = verify_report_grounding(
                 draft_text, flat_metrics, extra_values=extra_values
             )
