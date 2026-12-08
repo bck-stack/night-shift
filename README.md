@@ -33,7 +33,7 @@ Every judging criterion with its evidence is on one page: [`docs/JUDGES.md`](doc
    cp .env.example .env
    pytest -v
    ```
-   Expected summary: `199 passed` (all collectors, grounding checks, anomaly rules, approval gates, supervisor recovery, verifier subagent, fallback chain, `/watch`, and status page tests run offline against recorded real fixtures and local mock HTTP servers).
+   Expected summary: `203 passed` (all collectors, grounding checks, anomaly rules, approval gates, supervisor recovery, verifier subagent, fallback chain, `/watch`, and status page tests run offline against recorded real fixtures and local mock HTTP servers).
 
 2. **Offline replay of the recorded sample soak (`runs/sample-soak/`, ~37 minutes of 5-minute collection cycles, 61 events)**:
    ```bash
@@ -59,7 +59,7 @@ Every judging criterion with its evidence is on one page: [`docs/JUDGES.md`](doc
 
 1. **Deterministic collection**: plain Python collectors (`collectors.py`) run every 15 minutes and store raw numbers in SQLite (`storage.py`). Routine telemetry never costs a model call.
 2. **Agent turns only where a model helps**: `Agent.run` writes the morning digest, an `investigator` handoff triages anomalies, and a read-only `verifier` subagent audits the digest. Providers fail over Portal -> OpenRouter primary -> OpenRouter backup -> Ollama -> deterministic report.
-3. **Two checks before anything is posted**: every number in a draft must match stored data (`verify_report_grounding`), and the verifier must answer `APPROVED` or `CORRECTED`; otherwise the deterministic report built from the same numbers is sent.
+3. **Checks before anything is posted**: the model writes the report; every number must match stored data (`verify_report_grounding`), each fixed line must carry its own metric (`report_lines_match_metrics`), the layout must hold, and the verifier must answer `APPROVED` or `CORRECTED`. If any check fails, the deterministic report built from the same numbers is sent instead, with the reason recorded. The Portal, "What changed" and "Incidents" lines are computed from stored values and placed into the draft.
 4. **Human approval for incident notes**: the publishing tool is `@tool(dangerous=True)`; notes wait for `approval_callback` and expire on a UTC deadline.
 5. **Memory and maintenance**: each delivered report is stored as a fact in the `agent:night-shift` memory scope and read back the next morning; `memctl consolidate` runs daily, `openminion doctor --json` hourly.
 

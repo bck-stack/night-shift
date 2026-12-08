@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import html
+import re
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -10,9 +12,13 @@ import httpx
 from night_shift.observability import capture_handled, capture_problem
 
 # getUpdates is safe to repeat (the offset decides what comes back), so any
-# transport blip gets one retry. sendMessage is retried only when no connection
-# was made at all; after that the message may already have been delivered, and a
-# retry could post it twice.
+# transport blip gets one retry. A send has two different failures:
+# - no connection was made (ConnectError, ConnectTimeout): Telegram never got the request,
+#   so the send is repeated;
+# - the request was sent but Telegram's answer was lost (read timeout, reset after sending):
+#   Telegram's answer is the only record of whether it posted, so Night Shift reads the
+#   channel's public page and looks for the text. Found: delivered, not sent again. Not there:
+#   not delivered, sent once more. The page cannot be read: recorded as unconfirmed.
 _POLL_RETRY_ERRORS = (httpx.TimeoutException, httpx.ConnectError, httpx.RemoteProtocolError, httpx.ReadError)
 _SEND_RETRY_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout)
 RETRY_DELAY_SECONDS = 2.0
@@ -36,6 +42,41 @@ def _post_until_connected(client: httpx.Client, url: str, where: str, **kwargs):
         except _SEND_RETRY_ERRORS as exc:
             last_exc = exc
     raise last_exc
+
+
+CONFIRM_DELAY_SECONDS = 5.0
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def find_in_public_channel(client: httpx.Client, token: str, chat_id: str, text: str) -> int | None:
+    """Message id of the post whose text starts like `text` on the channel's public page
+    (t.me/s/<username>), or None when the page was read and the post is not there.
+    Raises LookupError when it cannot be checked (private chat, page or API not reachable)."""
+    try:
+        chat = client.get(f"https://api.telegram.org/bot{token}/getChat", params={"chat_id": chat_id}).json()
+        username = ((chat or {}).get("result") or {}).get("username") if isinstance(chat, dict) else None
+        if not username:
+            raise LookupError("chat has no public username")
+        page = client.get(f"https://t.me/s/{username}")
+    except (httpx.HTTPError, ValueError) as exc:
+        raise LookupError(f"{type(exc).__name__}: {exc}") from exc
+    if page.status_code != 200:
+        raise LookupError(f"t.me/s/{username} answered {page.status_code}")
+    needle = _norm(text)[:160]
+    found: int | None = None
+    for chunk in page.text.split('data-post="')[1:]:
+        m = re.match(re.escape(username) + r"/(\d+)\"", chunk)
+        body = re.search(r'tgme_widget_message_text[^>]*>(.*?)</div>', chunk, re.S)
+        if not m or not body:
+            continue
+        # Tags out first, then entities, so a "&lt;" in the text is not taken for a tag.
+        shown = _norm(html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"<br\s*/?>", "\n", body.group(1)))))
+        if needle and shown.startswith(needle[:120]):
+            found = int(m.group(1))  # the newest match wins (the page lists oldest first)
+    return found
 
 
 @dataclass(frozen=True)
@@ -74,7 +115,22 @@ def send_telegram_message(
     own_client = client is None
     active_client = client or httpx.Client(timeout=15.0)
     try:
-        resp = _post_until_connected(active_client, url, "sendMessage", json=payload)
+        try:
+            resp = _post_until_connected(active_client, url, "sendMessage", json=payload)
+        except _SEND_RETRY_ERRORS:
+            raise  # three connects failed: nothing reached Telegram
+        except httpx.TransportError as lost:
+            capture_handled(lost, "telegram.py:sendMessage_answer_lost")
+            time.sleep(CONFIRM_DELAY_SECONDS)
+            try:
+                posted_id = find_in_public_channel(active_client, token, target, text)
+            except LookupError as why:
+                capture_problem(f"telegram sendMessage unconfirmed: answer lost ({type(lost).__name__}) and {why}", "telegram.py:sendMessage_unconfirmed")
+                return TelegramDeliveryResult(ok=False, status="unconfirmed", status_code=None, message_id=None, error=f"{type(lost).__name__}; {why}")
+            if posted_id is not None:
+                return TelegramDeliveryResult(ok=True, status="sent_confirmed_in_channel", status_code=None, message_id=posted_id, error=None)
+            # Read the channel: the message is not there, so it was not posted. Send it again.
+            resp = _post_until_connected(active_client, url, "sendMessage", json=payload)
         if resp.status_code >= 400:
             capture_problem(f"telegram sendMessage failed: http {resp.status_code}", "telegram.py:sendMessage_http")
             return TelegramDeliveryResult(
@@ -146,7 +202,22 @@ def send_telegram_photo(
     own_client = client is None
     active_client = client or httpx.Client(timeout=30.0)
     try:
-        resp = _post_until_connected(active_client, url, "sendPhoto", data=form, files=files)
+        try:
+            resp = _post_until_connected(active_client, url, "sendPhoto", data=form, files=files)
+        except _SEND_RETRY_ERRORS:
+            raise  # three connects failed: nothing reached Telegram
+        except httpx.TransportError as lost:
+            # Same rule as sendMessage: the caption on the channel page says whether it was posted.
+            capture_handled(lost, "telegram.py:sendPhoto_answer_lost")
+            time.sleep(CONFIRM_DELAY_SECONDS)
+            try:
+                posted_id = find_in_public_channel(active_client, token, target, form["caption"])
+            except LookupError as why:
+                capture_problem(f"telegram sendPhoto unconfirmed: answer lost ({type(lost).__name__}) and {why}", "telegram.py:sendPhoto_unconfirmed")
+                return TelegramDeliveryResult(ok=False, status="unconfirmed", status_code=None, message_id=None, error=f"{type(lost).__name__}; {why}")
+            if posted_id is not None:
+                return TelegramDeliveryResult(ok=True, status="sent_confirmed_in_channel", status_code=None, message_id=posted_id, error=None)
+            resp = _post_until_connected(active_client, url, "sendPhoto", data=form, files=files)
         try:
             data = resp.json()
         except ValueError:
