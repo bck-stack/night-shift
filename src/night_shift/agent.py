@@ -30,7 +30,7 @@ from night_shift.storage import (
     utc_now_iso,
 )
 from night_shift.telegram import TelegramDeliveryResult, send_telegram_message
-from night_shift.observability import capture_handled
+from night_shift.observability import capture_handled, capture_problem
 
 
 MORNING_INSTRUCTIONS = (
@@ -38,13 +38,16 @@ MORNING_INSTRUCTIONS = (
     "Output plain text lines only (no JSON, no code blocks, no markdown fences). "
     "Use exactly this layout:\n"
     "Cortensor Night Shift — YYYY-MM-DD\n"
-    "- Chain: <blocks> blocks, <tx> tx today.\n"
-    "- Block time: <seconds>s avg.\n"
-    "- Nodes: <active> active / <registered> registered.\n"
+    "- Chain: <explorer.total_blocks> blocks, <explorer.transactions_today> tx today.\n"
+    "- Block time: <explorer.average_block_time_ms divided by 1000>s avg.\n"
+    "- Nodes: <dashboard.active_nodes_5m> active / <dashboard.total_nodes_registered> registered.\n"
     "- Portal: <copy the Portal line given in the prompt, word for word>\n"
     "(optionally one or two more '- ' lines for other notable metrics)\n"
     "What changed since yesterday: <one sentence>\n"
     "Incidents: <one sentence>\n"
+    # The placeholders name the stored keys: with "<blocks>" the model wrote
+    # explorer.latest_block_height on the Chain line on 4 and 7 Dec (both numbers are stored).
+    "The <...> placeholders name the exact metric keys to use; explorer.latest_block_height is not the block count. "
     "Every number you write must appear verbatim in the metrics, yesterday deltas, or computed baselines provided. "
     "Do not use scientific notation; skip network_utilization_pct if near zero. Do not invent figures or forecasts."
 )
@@ -77,6 +80,22 @@ def _unwrap_agent_text(raw: str) -> str:
 # OpenMinion's canned reply when its task-entry step rejects the model's task update
 # (modules/brain/loop/context/task_entry.py, reason_code invalid_task_context_update).
 OPENMINION_CLARIFY_MARK = "could not safely update the task conditions"
+
+# OpenMinion's freshness guard (modules/brain/runtime/verification/policy.py,
+# build_freshness_failure_message). Its LLM classifier sometimes marks the morning prompt as
+# needing exact-date evidence from a tool; the reporter has no tools, so the guard replaces the
+# whole draft with this sentence. Same prompt shape: needs_exact_date false on 3, 4, 5 and 7 Dec,
+# true on 6 and 8 Dec. The classifier is not deterministic, so one fresh-session retry is worth it.
+OPENMINION_FRESHNESS_MARKS = (
+    "couldn't provide a grounded current",
+    "could not produce a grounded current answer",
+)
+
+
+def is_openminion_freshness_refusal(text: str) -> bool:
+    """True when the reporter's text is OpenMinion's freshness-guard reply, not a report."""
+    low = (text or "").strip().lower()
+    return any(mark in low for mark in OPENMINION_FRESHNESS_MARKS)
 
 VERIFIER_INSTRUCTIONS = (
     "You are the Night Shift numeric auditor subagent. Compare the candidate morning report against the "
@@ -143,6 +162,10 @@ class MorningReportOutcome:
     fallback_switches: int = 0
     fallback_chain: list[dict[str, Any]] = field(default_factory=list)
     timeline_excerpt: dict[str, Any] | None = None
+    # Why the deterministic report was sent instead of the model's text (None: model text sent).
+    template_used_because: str | None = None
+    # OpenMinion freshness refusals seen on this report (first try, and the retry if it refused too).
+    reporter_refusals: list[str] = field(default_factory=list)
 
 
 def extract_agent_telemetry(
@@ -839,17 +862,20 @@ def generate_morning_report(
     active_runtime = runtime
     owned_runtime: APIRuntime | None = None
 
-    def _run_on_runtime(rt: APIRuntime, prov_name: str, mod_name: str) -> tuple[str, str | None, AgentTurnTelemetry]:
+    def _run_on_runtime(
+        rt: APIRuntime, prov_name: str, mod_name: str, sid: str | None = None
+    ) -> tuple[str, str | None, AgentTurnTelemetry]:
         t0 = time.perf_counter()
+        turn_sid = sid or session_id
         agent = Agent(
             name="night-shift",
             agent_id="night-shift",
-            session_id=session_id,
+            session_id=turn_sid,
             instructions=MORNING_INSTRUCTIONS,
             tools=[],
             runtime=rt,
         )
-        res = agent.run(prompt, session_id=session_id, timeout_seconds=120.0)
+        res = agent.run(prompt, session_id=turn_sid, timeout_seconds=120.0)
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         tel = extract_agent_telemetry(res, latency_ms=elapsed_ms, provider=prov_name, model=mod_name)
         return _unwrap_agent_text(res.text), res.run_id, tel
@@ -914,12 +940,52 @@ def generate_morning_report(
                 status_url=config.public_status_url,
             )
 
+        reporter_refusals: list[str] = []
+        refused_twice = False
+        if used_model and is_openminion_freshness_refusal(draft_text):
+            # Not a report: OpenMinion's freshness guard answered instead of the model. Sending it
+            # to the verifier only produced "the report draft is missing" (8 Dec). Retry once in a
+            # fresh session; if the guard answers again, use the deterministic report.
+            reporter_refusals.append(draft_text.strip()[:300])
+            capture_problem(
+                "reporter: OpenMinion freshness guard replaced the draft: " + draft_text.strip()[:200],
+                "agent.py:reporter_freshness_refusal",
+                level="warning",
+            )
+            ok_entries = [e for e in fallback_chain_log if e.get("ok")]
+            last_ok = ok_entries[-1] if ok_entries else {"provider": config.provider, "model": ""}
+            retry_error: str | None = None
+            if active_runtime is not None:
+                try:
+                    draft_text, retry_run_id, telemetry = _run_on_runtime(
+                        active_runtime,
+                        str(last_ok.get("provider") or config.provider),
+                        str(last_ok.get("model") or ""),
+                        sid=f"{session_id}-retry",
+                    )
+                    run_id = retry_run_id or run_id
+                except Exception as exc:
+                    capture_handled(exc, "agent.py:reporter_refusal_retry")
+                    retry_error = f"{type(exc).__name__}: {exc}"
+            if is_openminion_freshness_refusal(draft_text) or retry_error:
+                if is_openminion_freshness_refusal(draft_text):
+                    reporter_refusals.append(draft_text.strip()[:300])
+                refused_twice = True
+                model_error = retry_error or "OpenMinion freshness guard refused the reporter turn twice"
+                draft_text = format_grounded_fallback_report(
+                    report_date,
+                    flat_metrics,
+                    yesterday_line=yesterday_line,
+                    incidents_line=incidents_line,
+                    status_url=config.public_status_url,
+                )
+
         draft_text = apply_portal_line(draft_text, p_line)
         grounding = verify_report_grounding(
             draft_text, flat_metrics, extra_values=extra_values
         )
 
-        if not grounding.ok and active_runtime is not None:
+        if not grounding.ok and active_runtime is not None and not refused_twice:
             retry_prompt = (
                 f"Your draft contained ungrounded numbers {grounding.ungrounded_numbers}. "
                 "Rewrite the 5 to 8 line morning report using ONLY numbers present in this JSON:\n"
@@ -946,15 +1012,26 @@ def generate_morning_report(
                 capture_handled(exc, "agent.py:753")
                 model_error = f"{type(exc).__name__}: {exc}"
 
-        verifier_outcome = verify_morning_report_with_subagent(
-            draft_text,
-            flat_metrics=flat_metrics,
-            baselines_summary=baselines_summary,
-            extra_values=extra_values,
-            runtime=active_runtime,
-            session_id=session_id,
-            grounding=grounding,
-        )
+        if refused_twice:
+            # Nothing from the model to audit: the deterministic report is built from stored numbers.
+            verifier_outcome = VerifierOutcome(
+                ran=False,
+                verdict="skipped",
+                reason="The reporter returned OpenMinion's freshness refusal twice; the deterministic report was used.",
+                corrected=False,
+                original_body=draft_text,
+                final_body=draft_text,
+            )
+        else:
+            verifier_outcome = verify_morning_report_with_subagent(
+                draft_text,
+                flat_metrics=flat_metrics,
+                baselines_summary=baselines_summary,
+                extra_values=extra_values,
+                runtime=active_runtime,
+                session_id=session_id,
+                grounding=grounding,
+            )
         if verifier_outcome.verdict == "unparsed" and OPENMINION_CLARIFY_MARK in verifier_outcome.reason:
             # OpenMinion answered with its task-entry clarification instead of running the
             # audit (the model's entry step produced no valid task update). That says nothing
@@ -978,7 +1055,9 @@ def generate_morning_report(
         # fixed layout; otherwise send the deterministic report built from the same stored numbers.
         format_fallback: str | None = None
         if used_model:
-            if not grounding.ok:
+            if refused_twice:
+                format_fallback = "OpenMinion freshness refusal on both tries"
+            elif not grounding.ok:
                 format_fallback = f"ungrounded numbers {grounding.ungrounded_numbers[:5]}"
             elif verifier_outcome.ran and verifier_outcome.verdict not in {"approved", "corrected"}:
                 format_fallback = f"verifier verdict {verifier_outcome.verdict}"
@@ -1051,6 +1130,7 @@ def generate_morning_report(
                 "fallback_switches": fallback_switches,
                 "fallback_chain": fallback_chain_log,
                 "template_used_because": format_fallback,
+                "reporter_refusals": reporter_refusals,
                 "portal_comparison": portal_cmp.__dict__ if portal_cmp else None,
                 "timeline_closure": timeline_excerpt.get("turn_closure") if timeline_excerpt else None,
             },
@@ -1084,6 +1164,8 @@ def generate_morning_report(
         fallback_switches=fallback_switches,
         fallback_chain=fallback_chain_log,
         timeline_excerpt=timeline_excerpt,
+        template_used_because=format_fallback,
+        reporter_refusals=reporter_refusals,
     )
 
 

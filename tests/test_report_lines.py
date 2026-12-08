@@ -41,3 +41,14 @@ def test_the_clarify_mark_matches_the_reply_seen_on_the_vm() -> None:
     seen = "I could not safely update the task conditions. Please restate the current task and its required conditions."
     assert OPENMINION_CLARIFY_MARK in seen
     assert hasattr(agent, "verify_morning_report_with_subagent")
+
+
+def test_the_layout_names_the_metric_for_each_fixed_line() -> None:
+    # 4 and 7 Dec: with "<blocks>" the model put explorer.latest_block_height on the Chain line.
+    # Every key the line check binds must be named in the layout the model is given.
+    from night_shift.agent import MORNING_INSTRUCTIONS, _LINE_BINDINGS
+
+    for _pattern, keys in _LINE_BINDINGS:
+        for key in keys:
+            assert f"<{key}>" in MORNING_INSTRUCTIONS
+    assert "latest_block_height is not the block count" in MORNING_INSTRUCTIONS

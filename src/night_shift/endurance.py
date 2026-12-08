@@ -820,6 +820,9 @@ def run_supervisor(
                             "error": (outcome.delivery.error if outcome.delivery and not outcome.delivery.ok else None),
                             "fallback_switches": outcome.fallback_switches,
                             "portal_compared": bool(outcome.portal_comparison and outcome.portal_comparison.ran),
+                            # Which text went out: the model's, or the deterministic report and why.
+                            "template_used_because": outcome.template_used_because,
+                            "reporter_refusals": len(outcome.reporter_refusals),
                         },
                     )
                     if sup_cfg.consolidate_memory_daily:
