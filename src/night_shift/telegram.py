@@ -16,6 +16,26 @@ from night_shift.observability import capture_handled, capture_problem
 _POLL_RETRY_ERRORS = (httpx.TimeoutException, httpx.ConnectError, httpx.RemoteProtocolError, httpx.ReadError)
 _SEND_RETRY_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout)
 RETRY_DELAY_SECONDS = 2.0
+# A send that never connected can be repeated without posting twice. The packet log on the VM
+# showed Telegram's address dropping SYNs for about 20 s (7 Dec 14:09) and resetting a TLS
+# handshake (8 Dec 09:04); one retry 2 s later covered both, a longer blip would have lost the
+# morning report. Sends now try a third time after this pause.
+SEND_SECOND_RETRY_DELAY_SECONDS = 20.0
+
+
+def _post_until_connected(client: httpx.Client, url: str, where: str, **kwargs):
+    """POST, repeating only when no connection was made (so nothing was posted)."""
+    try:
+        return client.post(url, **kwargs)
+    except _SEND_RETRY_ERRORS as first_exc:
+        capture_handled(first_exc, f"telegram.py:{where}_first_try")
+    for delay in (RETRY_DELAY_SECONDS, SEND_SECOND_RETRY_DELAY_SECONDS):
+        time.sleep(delay)
+        try:
+            return client.post(url, **kwargs)
+        except _SEND_RETRY_ERRORS as exc:
+            last_exc = exc
+    raise last_exc
 
 
 @dataclass(frozen=True)
@@ -54,12 +74,7 @@ def send_telegram_message(
     own_client = client is None
     active_client = client or httpx.Client(timeout=15.0)
     try:
-        try:
-            resp = active_client.post(url, json=payload)
-        except _SEND_RETRY_ERRORS as first_exc:
-            capture_handled(first_exc, "telegram.py:sendMessage_first_try")
-            time.sleep(RETRY_DELAY_SECONDS)
-            resp = active_client.post(url, json=payload)
+        resp = _post_until_connected(active_client, url, "sendMessage", json=payload)
         if resp.status_code >= 400:
             capture_problem(f"telegram sendMessage failed: http {resp.status_code}", "telegram.py:sendMessage_http")
             return TelegramDeliveryResult(
@@ -131,12 +146,7 @@ def send_telegram_photo(
     own_client = client is None
     active_client = client or httpx.Client(timeout=30.0)
     try:
-        try:
-            resp = active_client.post(url, data=form, files=files)
-        except _SEND_RETRY_ERRORS as first_exc:
-            capture_handled(first_exc, "telegram.py:sendPhoto_first_try")
-            time.sleep(RETRY_DELAY_SECONDS)
-            resp = active_client.post(url, data=form, files=files)
+        resp = _post_until_connected(active_client, url, "sendPhoto", data=form, files=files)
         try:
             data = resp.json()
         except ValueError:
