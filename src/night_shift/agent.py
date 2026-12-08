@@ -519,6 +519,10 @@ def apply_portal_line(text: str, line: str | None) -> str:
     return text
 
 
+_FIXED_METRIC_PREFIXES = ("- Chain:", "- Block time:", "- Nodes:", "- Portal:")
+_SCI_NOTATION = re.compile(r"\d[eE][-+]?\d")
+
+
 def apply_fixed_lines(text: str, portal_line: str | None, yesterday_line: str, incidents_line: str) -> str:
     """Put the stored-value lines into the model's draft: the Portal line, and the
     'What changed since yesterday:' and 'Incidents:' lines, which Night Shift computes in full
@@ -530,6 +534,13 @@ def apply_fixed_lines(text: str, portal_line: str | None, yesterday_line: str, i
     rows = [
         r for r in text.splitlines()
         if not r.strip().startswith(("What changed since yesterday:", "Incidents:"))
+        # An optional extra line in scientific notation is dropped, as the instructions ask: on
+        # 8 Dec a draft the verifier approved carried "- Network utilization: 4.53...e-08%".
+        and not (
+            r.strip().startswith("- ")
+            and not r.strip().startswith(_FIXED_METRIC_PREFIXES)
+            and _SCI_NOTATION.search(r)
+        )
     ]
     while rows and not rows[-1].strip():
         rows.pop()

@@ -85,3 +85,14 @@ def test_reworded_tail_lines_are_replaced_and_a_status_line_stays_last() -> None
     fixed = apply_fixed_lines(draft, PORTAL_8_DEC, YESTERDAY_8_DEC, INCIDENTS_8_DEC).splitlines()
     assert fixed[-3:] == [YESTERDAY_8_DEC, INCIDENTS_8_DEC, "Status: https://example.test/status/"]
     assert "nodes went up a lot" not in "\n".join(fixed) and "two outages" not in "\n".join(fixed)
+
+
+def test_an_optional_line_in_scientific_notation_is_dropped() -> None:
+    from night_shift.agent import apply_fixed_lines, is_phone_report_format
+
+    # A real 8 Dec VM draft the verifier approved; the instructions forbid scientific notation.
+    draft = DRAFT_8_DEC + "\n- Network utilization: 4.531750263936374e-08%\n- Gas price: 0.29"
+    fixed = apply_fixed_lines(draft, PORTAL_8_DEC, YESTERDAY_8_DEC, INCIDENTS_8_DEC)
+    assert "e-08" not in fixed
+    assert "- Gas price: 0.29" in fixed
+    assert is_phone_report_format(fixed, "2026-12-08")
