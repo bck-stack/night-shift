@@ -86,7 +86,7 @@ def test_a_refused_turn_is_retried_once_and_the_verifier_audits_the_real_draft(t
             self._kw = kwargs
 
         def run(self, prompt: str, session_id: str, timeout_seconds: float = 0.0):
-            if self._kw.get("agent_id") != "night-shift" or "Morning report date" not in prompt:
+            if self._kw.get("agent_id") != "night-shift" or "Summarise this stored snapshot" not in prompt:
                 return real_agent(**self._kw).run(prompt, session_id=session_id, timeout_seconds=timeout_seconds)
             seen_sessions.append(session_id)
             return _Res(REFUSAL_8_DEC if not session_id.endswith("-retry") else GROUNDED)
@@ -124,7 +124,7 @@ def test_a_refused_turn_is_retried_once_and_the_verifier_audits_the_real_draft(t
 def test_two_refusals_send_the_deterministic_report_and_skip_the_verifier(tmp_path: Path, monkeypatch) -> None:
     def route(req_json: dict) -> str:
         joined = "\n".join(str(m.get("content", "")) for m in req_json.get("messages", []))
-        return REFUSAL_8_DEC if "Morning report date: 2026-12-08" in joined else "ok"
+        return REFUSAL_8_DEC if "dated 2026-12-08 09:00" in joined else "ok"
 
     def must_not_run(*_a, **_k):
         raise AssertionError("the verifier must not audit a freshness refusal")
@@ -149,3 +149,14 @@ def test_two_refusals_send_the_deterministic_report_and_skip_the_verifier(tmp_pa
     details = json.loads(get_last_report(db_path)["grounding_details"])
     assert details["template_used_because"] == "OpenMinion freshness refusal on both tries"
     assert len(details["reporter_refusals"]) == 2
+
+
+def test_the_prompt_opening_says_it_is_a_stored_snapshot() -> None:
+    from night_shift.agent import report_prompt_opening
+
+    opening = report_prompt_opening("2026-12-08", "UTC")
+    # The old opening ("Morning report date: ... Latest stored ...") was classified as needing
+    # exact-date evidence 10 times out of 10 on 8 Dec; this one 0 out of 10.
+    assert opening.startswith("Summarise this stored snapshot")
+    assert "dated 2026-12-08 09:00 UTC" in opening
+    assert "Latest" not in opening and "Morning report date" not in opening

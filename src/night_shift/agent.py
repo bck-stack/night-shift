@@ -92,6 +92,21 @@ OPENMINION_FRESHNESS_MARKS = (
 )
 
 
+def report_prompt_opening(report_date: str, tz_name: str) -> str:
+    """First line of the morning prompt. It tells OpenMinion's freshness classifier the truth:
+    the answer is a summary of a stored, dated snapshot that is all in the prompt.
+
+    Measured on the VM on 8 Dec with that day's real prompt, the classifier's own instructions and
+    model (google/gemini-2.5-flash-lite, 10 calls each): the old opening "Morning report date:
+    <date> (09:00 UTC). Latest stored Cortensor metrics:" was classified needs_exact_date 10/10;
+    this opening 0/10. The data after it is unchanged.
+    """
+    return (
+        f"Summarise this stored snapshot (collected by Night Shift, dated {report_date} 09:00 {tz_name}; "
+        "everything needed is below, no lookup).\n"
+    )
+
+
 def is_openminion_freshness_refusal(text: str) -> bool:
     """True when the reporter's text is OpenMinion's freshness-guard reply, not a report."""
     low = (text or "").strip().lower()
@@ -861,8 +876,8 @@ def generate_morning_report(
     last_rep = get_last_report(target_db)
     mem_hint = read_previous_memory_summary(runtime)
     prompt = (
-        f"Morning report date: {report_date} (09:00 {config.timezone}).\n"
-        f"Latest stored Cortensor metrics:\n{json.dumps(flat_metrics, indent=2, sort_keys=True)}\n"
+        report_prompt_opening(report_date, config.timezone)
+        + f"Stored Cortensor metrics:\n{json.dumps(flat_metrics, indent=2, sort_keys=True)}\n"
         f"Rolling baselines:\n{json.dumps(baselines_summary, indent=2, sort_keys=True)}\n"
         f"Delta hint: {yesterday_line}\n"
         f"Incidents hint: {incidents_line}\n"

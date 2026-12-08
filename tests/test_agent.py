@@ -185,9 +185,9 @@ def test_openminion_agent_tools_and_morning_report(
 
     def route_llm(req_json: dict) -> str:
         joined = "\n".join(str(m.get("content", "")) for m in req_json.get("messages", []))
-        if "Morning report date: 2026-12-03" in joined:
+        if "dated 2026-12-03 09:00" in joined:
             return grounded_reply
-        if "Morning report date: 2026-12-04" in joined or "ungrounded numbers" in joined:
+        if "dated 2026-12-04 09:00" in joined or "ungrounded numbers" in joined:
             return ungrounded_reply
         return "ok"
 

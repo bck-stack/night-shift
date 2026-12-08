@@ -85,7 +85,7 @@ class _FakeToolCallOpenAIServer:
                         "content": "[HIGH] Active Cortensor nodes dropped to 5 vs baseline 19.0.",
                     }
                     finish = "stop"
-                elif "Morning report date:" in joined:
+                elif "Summarise this stored snapshot" in joined:
                     msg = {
                         "role": "assistant",
                         "content": (
