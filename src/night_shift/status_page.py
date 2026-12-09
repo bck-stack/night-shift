@@ -37,6 +37,9 @@ TRACKED_SIGNAL_KEYS = (
 _DATED_RUN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
+PUBLIC_CHANNEL = "cortensor_night_shift"
+
+
 def _read_json_if_exists(path: Path) -> dict[str, Any]:
     if not path.is_file():
         return {}
@@ -198,6 +201,23 @@ def collect_status_data(
                     "starts": d_starts,
                 }
             )
+
+    # The morning report card each day: when it reached the public channel, and its post.
+    cards: dict[str, dict[str, Any]] = {}
+    cards_path = runs_dir / "morning-cards.jsonl"
+    if cards_path.exists():
+        for line in cards_path.read_text(encoding="utf-8").splitlines():
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            if rec.get("ok") and rec.get("message_id") and rec.get("report_date"):
+                cards[str(rec["report_date"])] = rec
+    for row in daily_timeline:
+        card = cards.get(row["date"])
+        if card:
+            row["report_at"] = card.get("at")
+            row["report_url"] = f"https://t.me/{PUBLIC_CHANNEL}/{int(card['message_id'])}"
 
     probe_history = load_probe_history(runs_dir, days=7)
     probe_requests = int(probe_history.get("requests_sent") or 0)
@@ -448,10 +468,18 @@ def render_status_html(data: dict[str, Any]) -> str:
     rep_body = html.escape(str(last_rep.get("body") or "No report generated yet."))
     rep_date = html.escape(str(last_rep.get("report_date") or "pending"))
 
+    def _report_cell(row: dict[str, Any]) -> str:
+        url = row.get("report_url")
+        if not url:
+            return "–"
+        at = _parse_ts(row.get("report_at"))
+        label = f"posted {at.strftime('%H:%M')} UTC" if at else "posted"
+        return f'<a href="{html.escape(str(url))}" target="_blank" rel="noreferrer">{label}</a>'
+
     timeline_rows = "".join(
-        f"<tr><td>{html.escape(str(row['date']))}</td><td>{row['collections_ok']}</td><td>{row['collections_failed']}</td><td>{row.get('starts', 0)}</td><td>{row['restarts']}</td></tr>"
+        f"<tr><td>{html.escape(str(row['date']))}</td><td>{row['collections_ok']}</td><td>{row['collections_failed']}</td><td>{_report_cell(row)}</td><td>{row.get('starts', 0)}</td><td>{row['restarts']}</td></tr>"
         for row in (data.get("daily_timeline") or [])
-    ) or "<tr><td colspan='4'>No run directories recorded yet.</td></tr>"
+    ) or "<tr><td colspan='6'>No run directories recorded yet.</td></tr>"
 
     signal_rows = ""
     for sig, hist in (data.get("signal_history") or {}).items():
@@ -607,7 +635,7 @@ def render_status_html(data: dict[str, Any]) -> str:
     <section class="card">
       <h2>7-Day Run Timeline</h2>
       <table>
-        <thead><tr><th>Date (UTC)</th><th>Collections OK</th><th>Failed</th><th>Process starts</th><th>In-loop recoveries</th></tr></thead>
+        <thead><tr><th>Date (UTC)</th><th>Collections OK</th><th>Failed</th><th>Morning report</th><th>Process starts</th><th>In-loop recoveries</th></tr></thead>
         <tbody>{timeline_rows}</tbody>
       </table>
     </section>

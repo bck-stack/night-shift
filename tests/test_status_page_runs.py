@@ -160,3 +160,25 @@ def test_the_real_field_log_parses_and_every_entry_is_complete() -> None:
     assert len(entries) >= 9
     for e in entries:
         assert all(e.get(k) for k in ("seen_at", "source", "saw", "did", "result", "fixed_at", "commit"))
+
+
+def test_day_table_links_each_morning_report(tmp_path: Path) -> None:
+    from night_shift.status_page import render_status_html
+
+    db = tmp_path / "night_shift.db"
+    init_db(db)
+    runs = tmp_path / "runs"
+    _write(runs / "2026-12-08", [{"event_type": "collect", "ok": True}])
+    _write(runs / "2026-12-09", [{"event_type": "collect", "ok": True}])
+    (runs / "morning-cards.jsonl").write_text(
+        json.dumps({"at": "2026-12-09T09:10:28+00:00", "report_date": "2026-12-09", "ok": True, "message_id": 14}) + "\n"
+        + json.dumps({"at": "2026-12-08T09:10:11+00:00", "report_date": "2026-12-08", "ok": False, "message_id": None}) + "\n",
+        encoding="utf-8",
+    )
+    data = collect_status_data(db_path=db, runs_dir=runs)
+    rows = {r["date"]: r for r in data["daily_timeline"]}
+    assert rows["2026-12-09"]["report_url"] == "https://t.me/cortensor_night_shift/14"
+    assert "report_url" not in rows["2026-12-08"]
+    page = render_status_html(data)
+    assert 'href="https://t.me/cortensor_night_shift/14"' in page
+    assert "posted 09:10 UTC" in page
