@@ -21,7 +21,10 @@ from night_shift.observability import capture_handled, capture_problem
 
 PROBE_MODELS = ("gemma4", "oss-20b", "oss-120b", "qwen")
 PROBE_TIMEOUT_SECONDS = 150.0
-PROBE_MAX_TOKENS = 300
+# Reasoning models spend completion tokens on reasoning first: on 9 Dec 2026 oss-20b and gemma4
+# stopped at 300 with finish_reason "length" and no answer, while the same request answered
+# minutes later with 163 tokens. The probe measures whether a model answers, not the budget.
+PROBE_MAX_TOKENS = 1000
 PROBE_FILE = "portal-probes.jsonl"
 
 # Fixed facts; an answer is grounded when it repeats all three numbers unchanged.

@@ -66,6 +66,14 @@ def _unwrap_agent_text(raw: str) -> str:
         lines = txt.splitlines()
         if len(lines) >= 2:
             txt = "\n".join(lines[1:-1] if lines[-1].strip() == "```" else lines[1:]).strip()
+    # Some models answer with OpenMinion's action syntax as plain text ("task_update {...}" then
+    # respond(answer="...")): the report is the answer string (9 Dec 2026 morning report).
+    leaked = re.search(r'respond\(answer="((?:[^"\\]|\\.)*)"', txt, re.S)
+    if leaked:
+        try:
+            return json.loads('"' + leaked.group(1) + '"', strict=False).strip()
+        except ValueError as exc:
+            capture_handled(exc, "agent.py:unwrap_respond")
     if txt.startswith("{") and '"answer"' in txt:
         try:
             obj = json.loads(txt)
@@ -90,6 +98,17 @@ OPENMINION_FRESHNESS_MARKS = (
     "couldn't provide a grounded current",
     "could not produce a grounded current answer",
 )
+
+
+def prompt_metrics(flat_metrics: dict[str, float]) -> dict[str, float]:
+    """Metrics the reporter sees. Values JSON would print in scientific notation (such as
+    explorer.network_utilization_pct, 4.3e-08) and timing internals are left out: the model
+    rewrote 4.2754e-08 as "0.00004275%" on 9 Dec 2026, a number the grounding scan cannot match."""
+    return {
+        k: v
+        for k, v in flat_metrics.items()
+        if not k.endswith("_query_time_s") and not (v != 0 and abs(v) < 1e-4)
+    }
 
 
 def report_prompt_opening(report_date: str, tz_name: str) -> str:
@@ -751,6 +770,9 @@ def verify_morning_report_with_subagent(
     )
 
 
+PORTAL_COMPARE_TIMEOUT_SECONDS = 300.0
+
+
 def run_portal_side_by_side_comparison(
     config: NightShiftConfig,
     *,
@@ -791,7 +813,9 @@ def run_portal_side_by_side_comparison(
             tools=[],
             runtime=rt,
         )
-        res = portal_agent.run(prompt, session_id=f"{session_id}-portal", timeout_seconds=120.0)
+        # One OpenMinion turn makes three model calls and Portal takes about 40 s per call, so 120 s
+        # never fitted (5 to 9 Dec). The turn now runs after the report is sent, so it can take longer.
+        res = portal_agent.run(prompt, session_id=f"{session_id}-portal", timeout_seconds=PORTAL_COMPARE_TIMEOUT_SECONDS)
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         ground = verify_report_grounding(res.text.strip(), flat_metrics, extra_values=extra_values)
         tel = extract_agent_telemetry(res, latency_ms=elapsed_ms, provider="cortensor-portal", model=config.cortensor_model)
@@ -888,7 +912,7 @@ def generate_morning_report(
     mem_hint = read_previous_memory_summary(runtime)
     prompt = (
         report_prompt_opening(report_date, config.timezone)
-        + f"Stored Cortensor metrics:\n{json.dumps(flat_metrics, indent=2, sort_keys=True)}\n"
+        + f"Stored Cortensor metrics:\n{json.dumps(prompt_metrics(flat_metrics), indent=2, sort_keys=True)}\n"
         f"Rolling baselines:\n{json.dumps(baselines_summary, indent=2, sort_keys=True)}\n"
         f"Delta hint: {yesterday_line}\n"
         f"Incidents hint: {incidents_line}\n"
@@ -1034,22 +1058,25 @@ def generate_morning_report(
         )
 
         if not grounding.ok and active_runtime is not None and not refused_twice:
+            # A fresh session and the same prompt: on 9 Dec 2026 a repair turn in the report's own
+            # session, carrying the whole metric JSON, came back as OpenMinion action syntax.
             retry_prompt = (
-                f"Your draft contained ungrounded numbers {grounding.ungrounded_numbers}. "
-                "Rewrite the 5 to 8 line morning report using ONLY numbers present in this JSON:\n"
-                f"{json.dumps(flat_metrics, sort_keys=True)}"
+                prompt
+                + f"\nYour previous draft used numbers that are not in the data above: {grounding.ungrounded_numbers}. "
+                "Write the report again. Copy every number exactly as it appears above; do not convert units, "
+                "round differently or compute percentages."
             )
             try:
                 retry_agent = Agent(
                     name="night-shift",
                     agent_id="night-shift",
-                    session_id=session_id,
+                    session_id=f"{session_id}-repair",
                     instructions=MORNING_INSTRUCTIONS,
                     tools=[],
                     runtime=active_runtime,
                 )
                 retry_res = retry_agent.run(
-                    retry_prompt, session_id=session_id, timeout_seconds=120.0
+                    retry_prompt, session_id=f"{session_id}-repair", timeout_seconds=120.0
                 )
                 draft_text = apply_fixed_lines(
                     _unwrap_agent_text(retry_res.text), p_line, yesterday_line, incidents_line
