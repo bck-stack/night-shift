@@ -63,7 +63,7 @@ Every judging criterion with its evidence is on one page: [`docs/JUDGES.md`](doc
 4. **Human approval for incident notes**: the publishing tool is `@tool(dangerous=True)`; notes wait for `approval_callback` and expire on a UTC deadline.
 5. **Memory and maintenance**: each delivered report is stored as a fact in the `agent:night-shift` memory scope and read back the next morning; `memctl consolidate` runs daily, `openminion doctor --json` hourly.
 
-The **Building Blocks Tested** and **What We Learned** notes are in [`docs/FIELD-REPORT.md`](docs/FIELD-REPORT.md#building-blocks-tested).
+The **Building Blocks Tested** and **What We Learned** notes are in [`docs/FIELD-REPORT.md`](docs/FIELD-REPORT.md#building-blocks-tested): all ten building blocks the hackathon names are covered, nine of them used in the running agent (skills are not used, and the table says why), each with the file or test that shows it.
 
 ## Architecture & Core Capabilities
 
