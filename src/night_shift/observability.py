@@ -215,6 +215,10 @@ def capture_handled(exc: BaseException, where: str, *, level: str = "warning") -
     with sentry_sdk.new_scope() as scope:
         scope.set_tag("caught_at", where)
         scope.set_level(level)
+        # One issue per catch site and error type. Grouped by stack trace, a first try that the
+        # retry recovered and a retry that also failed landed in the same issue, so while that
+        # issue was open a real failure sent no alert.
+        scope.fingerprint = ["night-shift", "handled", where, type(exc).__name__]
         sentry_sdk.capture_exception(exc)
 
 

@@ -143,3 +143,42 @@ def test_portal_echo_filter_drops_the_real_sdk_log_event_and_keeps_others() -> N
         sentry_sdk.init(dsn=None)
     titles = [e["logentry"]["formatted"] for e in sent]
     assert len(titles) == 1 and "session_id=morning-2026-12-06 " in titles[0]
+
+
+def test_handled_errors_are_grouped_by_catch_site(monkeypatch):
+    """A first try the retry recovered must not share an issue with a retry that also failed."""
+    import contextlib
+
+    from night_shift import observability as obs
+
+    captured = []
+
+    class Scope:
+        def __init__(self):
+            self.tags, self.fingerprint, self.level = {}, None, None
+
+        def set_tag(self, k, v):
+            self.tags[k] = v
+
+        def set_level(self, level):
+            self.level = level
+
+    class FakeSdk:
+        def __init__(self):
+            self.scope = None
+
+        @contextlib.contextmanager
+        def new_scope(self):
+            self.scope = Scope()
+            yield self.scope
+
+        def capture_exception(self, exc):
+            captured.append((self.scope.tags["caught_at"], self.scope.level, tuple(self.scope.fingerprint)))
+
+    monkeypatch.setattr(obs, "sentry_sdk", FakeSdk())
+    monkeypatch.setattr(obs, "_ENABLED", True)
+    err = ConnectionResetError(104, "Connection reset by peer")
+    obs.capture_handled(err, "telegram.py:getUpdates_first_try")
+    obs.capture_handled(err, "telegram.py:getUpdates", level="error")
+    assert captured[0][2] != captured[1][2]
+    assert captured[1] == ("telegram.py:getUpdates", "error", ("night-shift", "handled", "telegram.py:getUpdates", "ConnectionResetError"))
