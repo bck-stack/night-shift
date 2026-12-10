@@ -26,9 +26,12 @@ Every judging criterion with its evidence is on one page: [`docs/JUDGES.md`](doc
 
 ### How to Test in a Few Minutes
 
+You need Python 3.12 and [uv](https://docs.astral.sh/uv/getting-started/installation/) (`curl -LsSf https://astral.sh/uv/install.sh | sh` on Linux and macOS). Run every step from the repository root, in the shell where you activated the environment in step 1. Checked on Ubuntu 24.04 and Windows 11 from a fresh clone on 10 Dec 2026.
+
 1. **Install and run the test suite (no API keys required; the suite takes about 2 minutes)**:
    ```bash
    uv venv --python 3.12
+   source .venv/bin/activate        # Windows: .venv\Scripts\activate
    uv pip install -e ".[dev]"
    cp .env.example .env
    pytest -v
