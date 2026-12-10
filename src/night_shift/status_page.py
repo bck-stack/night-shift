@@ -11,7 +11,7 @@ from typing import Any
 
 from night_shift.charts import line_chart_svg, scatter_by_series_svg, window_points
 from night_shift.observability import capture_handled
-from night_shift.portal_probe import load_probe_history
+from night_shift.portal_probe import PROBE_MAX_TOKENS, PROBE_TIMEOUT_SECONDS, load_probe_history
 from night_shift.storage import (
     connect_db,
     get_latest_session_timeline,
@@ -398,7 +398,7 @@ def _render_portal_probe(probe: dict[str, Any]) -> str:
     return f"""
     <section class="card" id="portal-health">
       <h2>Cortensor Portal health (daily probe)</h2>
-      <p class="sub">Once a day every Portal model gets the same one-sentence request with three fixed numbers. Grounded = the answer kept all three numbers. Up to 300 output tokens, timeout 150 s.</p>
+      <p class="sub">Once a day every Portal model gets the same one-sentence request with three fixed numbers. Grounded = the answer kept all three numbers. Up to {PROBE_MAX_TOKENS:,} output tokens (300 until 9 Dec 2026, when reasoning models spent the whole budget before answering), timeout {PROBE_TIMEOUT_SECONDS:.0f} s.</p>
       <table>
         <thead><tr><th>Date (UTC)</th>{head}</tr></thead>
         <tbody>{rows}</tbody>

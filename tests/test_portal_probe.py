@@ -89,3 +89,14 @@ def test_history_keeps_the_last_probe_per_day_and_the_page_shows_it(tmp_path) ->
     assert "39.0 s · grounded" in page
     assert "no answer in 150 s" in page
     assert "23.6 s · cut off at the token limit" in page
+
+
+def test_page_states_the_probe_budget_the_probe_actually_uses(tmp_path) -> None:
+    from night_shift.portal_probe import PROBE_MAX_TOKENS, PROBE_TIMEOUT_SECONDS
+
+    db = tmp_path / "night_shift.db"
+    init_db(db)
+    page = render_status_html(collect_status_data(db_path=db, runs_dir=tmp_path))
+    assert f"Up to {PROBE_MAX_TOKENS:,} output tokens" in page
+    assert f"timeout {PROBE_TIMEOUT_SECONDS:.0f} s" in page
+    assert "Up to 300 output tokens" not in page
