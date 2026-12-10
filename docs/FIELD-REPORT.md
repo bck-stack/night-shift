@@ -189,6 +189,7 @@ Every start is a `supervisor_start` event in `runs/<date>/events.jsonl`; since 6
 | 8 Dec 10:28 | Deploy of item 21, second part (a lost answer is settled from the channel page; checked first against the live channel with the real bot, read-only: the 8 Dec report found as post 11, an unsent text not found); `previous_exit: clean` |
 | 8 Dec 19:39 | Side-by-side Portal turn moved from `gemma4` (timed out 4 of 4 mornings in this turn) to `oss-20b` (answered the daily probe 6 of 6) and after the Telegram send, so it cannot delay the report; `gemma4` stays in the daily probe; `previous_exit: clean`, resumed from cycle 539 |
 | 9 Dec 09:19 | Deploy of item 22 (report repair turn in a fresh session, action-syntax answers unwrapped, sci-notation metrics left out of the prompt; probe 1,000 tokens; side-by-side turn 300 s); `previous_exit: clean`, resumed from cycle 593 |
+| 9 Dec 21:13 | Deploy of error grouping by catch site and error type (a first-try warning that recovered and a real failure are now separate error reports) and the status page's link from each day to its morning report; `previous_exit: clean`, resumed from cycle 641 |
 
 ## Behaviours We Had To Design Around (not bugs)
 
