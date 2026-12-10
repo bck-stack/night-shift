@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from pathlib import Path
 
@@ -89,7 +90,11 @@ def test_node_snapshot_evaluation_and_telegram_polling(tmp_path: Path) -> None:
     assert any("low_commit_rate" in a for a in s_bad.alerts)
 
     line_bad = format_operator_morning_line([s_good, s_bad])
-    assert "Your 2 nodes: 1 healthy, 1 need attention" in line_bad
+    assert "Your 2 nodes: 1 healthy, 1 needs attention" in line_bad
+    # One watched node reads as one node (10 Dec: the bot answered "Your 1 nodes").
+    assert format_operator_morning_line([s_good]) == "Your node: healthy, 99 committed tasks recorded."
+    assert format_operator_morning_line([s_bad]).startswith("Your node needs attention — 0x11111111..")
+    assert "Your 2 nodes: all healthy, 1,099 committed tasks" in format_operator_morning_line([s_good, dataclasses.replace(s_good, commit_counter=1000)])
 
     sent_msgs: list[str] = []
 

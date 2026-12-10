@@ -217,7 +217,7 @@ The certification summary (`night-shift cert-report`, all dated run folders up t
 - Probes: on 5 Dec, the first day, three rounds gave 4 grounded answers of 12; then one model of four answered on 6, 7 and 8 Dec, none on 9 Dec (reasoning models used up the 300-token budget, item 22), and two of four on 10 Dec with the 1,000-token budget (gemma4 17.6 s, oss-20b 38.5 s, both grounded). oss-120b returned HTTP 502 and qwen gave no answer within 150 s on every probe day.
 - Side-by-side report turn: timed out at 120 s on all five mornings from 5 to 9 Dec (`gemma4` until 8 Dec, then `oss-20b`). On 10 Dec, with 300 s and running after the Telegram send, `oss-20b` returned a grounded report in `249.7 s`, against `9.0 s` for the OpenRouter draft.
 
-**Use outside the agent.** The public channel has `2` subscribers and the bot holds `0` `/watch` registrations (10 Dec). We have not promoted either; the numbers above are the agent's own daily use of the network and of Portal.
+**Use outside the agent.** The public channel has `2` subscribers, and at the end of the window the bot held `0` `/watch` registrations; the first, on 10 Dec, is our own, made for the demo video. We have not promoted either; the numbers above are the agent's own daily use of the network and of Portal.
 
 **Error reports.** Each handled error goes to Sentry, grouped by its catch site. At the end of the window no error report from the live service was open; each had been closed with its cause in this report or in the issue's notes. The most frequent was a connection reset on the bot's Telegram update polling (8 times from 3 to 9 Dec); the two failed sends are item 21. The one freshness-refusal report came from an isolated test run on 8 Dec (item 19).
 

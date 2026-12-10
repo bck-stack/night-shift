@@ -180,10 +180,16 @@ def format_operator_morning_line(snapshots: list[NodeSnapshot]) -> str:
         return "No watched nodes. Send /watch <0xAddress> to subscribe (addresses only stored)."
     healthy_count = sum(1 for s in snapshots if s.healthy)
     total_commits = sum(s.commit_counter for s in snapshots)
-    if healthy_count == len(snapshots):
-        return f"Your {len(snapshots)} nodes: all healthy, {total_commits} committed tasks recorded."
+    n = len(snapshots)
+    if healthy_count == n:
+        if n == 1:
+            return f"Your node: healthy, {total_commits:,} committed tasks recorded."
+        return f"Your {n} nodes: all healthy, {total_commits:,} committed tasks recorded."
     flagged = [f"{s.address[:10]}.. ({', '.join(s.alerts)})" for s in snapshots if not s.healthy]
-    return f"Your {len(snapshots)} nodes: {healthy_count} healthy, {len(flagged)} need attention — {'; '.join(flagged[:3])}."
+    if n == 1:
+        return f"Your node needs attention — {flagged[0]}."
+    verb = "needs" if len(flagged) == 1 else "need"
+    return f"Your {n} nodes: {healthy_count} healthy, {len(flagged)} {verb} attention — {'; '.join(flagged[:3])}."
 
 
 def handle_telegram_command(
