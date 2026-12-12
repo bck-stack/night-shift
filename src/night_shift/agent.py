@@ -67,8 +67,11 @@ def _unwrap_agent_text(raw: str) -> str:
         if len(lines) >= 2:
             txt = "\n".join(lines[1:-1] if lines[-1].strip() == "```" else lines[1:]).strip()
     # Some models answer with OpenMinion's action syntax as plain text ("task_update {...}" then
-    # respond(answer="...")): the report is the answer string (9 Dec 2026 morning report).
-    leaked = re.search(r'respond\(answer="((?:[^"\\]|\\.)*)"', txt, re.S)
+    # respond(answer="...")): the report is the answer string (9 Dec 2026 morning report). The same
+    # call also came as respond { answer: "..." freshness: local_only } (12 Dec 2026 morning report).
+    leaked = re.search(
+        r'respond\s*(?:\(\s*answer\s*=|\{\s*answer\s*:)\s*"((?:[^"\\]|\\.)*)"', txt, re.S
+    )
     if leaked:
         try:
             return json.loads('"' + leaked.group(1) + '"', strict=False).strip()
