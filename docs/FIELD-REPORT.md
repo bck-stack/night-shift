@@ -219,6 +219,7 @@ Every start is a `supervisor_start` event in `runs/<date>/events.jsonl`; since 6
 | 11 Dec 08:17 | Deploy of item 23 (a bad public-directory answer skips the node check, not the cycle); `previous_exit: clean`, resumed from cycle 782 |
 | 11 Dec 09:23 | Move to `openminion==0.1.26` after the isolated check above, with the `timeline` command fix; `previous_exit: clean`, resumed from cycle 786 |
 | 12 Dec 09:24 | Deploy of item 24 (second spelling of a leaked `respond` call unwrapped); `previous_exit: clean`, resumed from cycle 881 |
+| 12 Dec 10:24 | Deploy of item 25 (reporter input without latest-block figures, report from its title line, verifier date restored, Portal request timeout = turn budget) after nine isolated reruns with the 12 Dec data; `previous_exit: clean`, resumed from cycle 885 |
 
 ## The 7-day run (3 Dec 08:02 – 10 Dec 08:02 UTC)
 
