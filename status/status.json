@@ -1,37 +1,37 @@
 {
-  "generated_at": "2026-12-13T09:07:36.439126+00:00",
+  "generated_at": "2026-12-13T10:07:41.064826+00:00",
   "unattended": {
     "running_since": "2026-12-03T06:37:27.507025+00:00",
-    "running_hours": 242.5,
-    "hands_off_since": "2026-12-12T10:24:22.494072+00:00",
-    "hands_off_hours": 22.7,
-    "collection_cycles": 975,
+    "running_hours": 243.5,
+    "hands_off_since": "2026-12-13T09:56:02.049047+00:00",
+    "hands_off_hours": 0.2,
+    "collection_cycles": 979,
     "automatic_restarts": 0,
-    "last_collection_at": "2026-12-13T08:50:38.957205+00:00",
-    "last_collection_age_seconds": 1017,
+    "last_collection_at": "2026-12-13T09:56:18.375361+00:00",
+    "last_collection_age_seconds": 683,
     "stale": false
   },
   "uptime_pct": 99.98,
-  "collections_ok": 5855,
+  "collections_ok": 5873,
   "collections_failed": 1,
-  "avg_collector_latency_ms": 278.16,
-  "avg_provider_turn_ms": 8402.39,
+  "avg_collector_latency_ms": 277.89,
+  "avg_provider_turn_ms": 8419.22,
   "provider_fallback_switches": 0,
-  "portal_requests_served_this_week": 36,
+  "portal_requests_served_this_week": 37,
   "restarts": 2,
-  "process_starts": 26,
+  "process_starts": 27,
   "heartbeat": {
-    "ts": "2026-12-13T08:50:38.957205+00:00",
-    "pid": 389298,
+    "ts": "2026-12-13T09:56:18.375361+00:00",
+    "pid": 424919,
     "run_date": "2026-12-13",
-    "cycle": 975,
+    "cycle": 979,
     "collect_ok": true,
     "consecutive_failures": 0,
-    "process_rss_mb": 154.89,
-    "sqlite_db_bytes": 253366272,
-    "last_report_date": "2026-12-12",
+    "process_rss_mb": 150.42,
+    "sqlite_db_bytes": 254414848,
+    "last_report_date": "2026-12-13",
     "provider_switches": 0,
-    "portal_requests_served": 8
+    "portal_requests_served": 9
   },
   "daily_timeline": [
     {
@@ -90,49 +90,51 @@
     },
     {
       "date": "2026-12-13",
-      "collections_ok": 222,
+      "collections_ok": 240,
       "collections_failed": 0,
       "restarts": 0,
-      "starts": 0
+      "starts": 1,
+      "report_at": "2026-12-13T09:25:56.441168+00:00",
+      "report_url": "https://t.me/cortensor_night_shift/22"
     }
   ],
   "last_report": {
-    "id": 10,
-    "created_at": "2026-12-12T09:13:32.142287+00:00",
-    "report_date": "2026-12-12",
-    "body": "Cortensor Night Shift \u2014 2026-12-12\n- Chain: 3298554 blocks, 35384 tx today.\n- Block time: 7.82s avg.\n- Nodes: 19 active / 36 registered.\n- Portal: health check ok, 11 sessions; model probe today: 2 of 4 models answered.\nWhat changed since yesterday: active nodes unchanged, tx today -2367, blocks +16045.\nIncidents: None in the last 24 hours.",
+    "id": 11,
+    "created_at": "2026-12-13T09:10:57.626859+00:00",
+    "report_date": "2026-12-13",
+    "body": "Cortensor Night Shift \u2014 2026-12-13\n- Chain: 3313574 blocks, 28016 tx today.\n- Block time: 5.52s avg.\n- Nodes: 19 active / 36 registered.\n- Portal: health check ok, 11 sessions; model probe today: 1 of 4 models answered.\nWhat changed since yesterday: active nodes unchanged, tx today -7368, blocks +15020.\nIncidents: None in the last 24 hours.",
     "grounding_ok": 1,
-    "grounding_details": "{\"checked_numbers\": [\"3298554\", \"35384\", \"7.82\", \"19\", \"36\", \"11\", \"2\", \"4\", \"-2367,\", \"+16045\", \"24\"], \"ungrounded_numbers\": [], \"used_model\": true, \"run_id\": \"fba53db22ef74c348186714557b4bebe\", \"model_error\": null, \"telemetry\": {\"provider\": \"openrouter\", \"model\": \"google/gemini-2.5-flash-lite\", \"latency_ms\": 10341.29, \"tokens\": 10636, \"prompt_tokens\": 0, \"completion_tokens\": 0, \"llm_calls_count\": 3, \"cost_usd\": null, \"ok\": true, \"error\": null}, \"verifier\": {\"ran\": true, \"verdict\": \"approved\", \"reason\": \"The report draft aligns with the stored metrics. The number of active nodes is unchanged, and the transaction and block counts are consistent with recent activity and baselines.\", \"corrected\": false, \"original_body\": \"task_update {\\nexpected_revision: 0\\nuser_quote: \\\"Summarise this stored snapshot (collected by Night Shift, dated 2026-12-12 09:00 UTC; everything needed is below, no lookup).\\\"\\n}\\nrespond {\\nanswer: \\\"Cortensor Night Shift \\u2014 2026-12-12\\n- Chain: 3299507 blocks, 35384 tx today.\\n- Block time: 7.8s avg.\\n- Nodes: 19 active / 36 registered.\\n- Portal: health check ok, 11 sessions; model probe today: 2 of 4 models answered.\\n- Active nodes unchanged from yesterday. Tx today decreased by 2367. Blocks increased by 16045.\\\"\\nfreshness: local_only\\n}\\nWhat changed since yesterday: active nodes unchanged, tx today -2367, blocks +16045.\\nIncidents: None in the last 24 hours.\", \"final_body\": \"task_update {\\nexpected_revision: 0\\nuser_quote: \\\"Summarise this stored snapshot (collected by Night Shift, dated 2026-12-12 09:00 UTC; everything needed is below, no lookup).\\\"\\n}\\nrespond {\\nanswer: \\\"Cortensor Night Shift \\u2014 2026-12-12\\n- Chain: 3299507 blocks, 35384 tx today.\\n- Block time: 7.8s avg.\\n- Nodes: 19 active / 36 registered.\\n- Portal: health check ok, 11 sessions; model probe today: 2 of 4 models answered.\\n- Active nodes unchanged from yesterday. Tx today decreased by 2367. Blocks increased by 16045.\\\"\\nfreshness: local_only\\n}\\nWhat changed since yesterday: active nodes unchanged, tx today -2367, blocks +16045.\\nIncidents: None in the last 24 hours.\", \"run_id\": \"550a100c30cb486bb20cc710b8a7aa43\", \"tokens\": 0, \"llm_calls_count\": 1}, \"fallback_switches\": 0, \"fallback_chain\": [{\"provider\": \"openrouter\", \"model\": \"google/gemini-2.5-flash-lite\", \"ok\": true, \"latency_ms\": 10341.29}], \"template_used_because\": \"model draft did not keep the report layout\", \"reporter_refusals\": [], \"portal_comparison\": {\"enabled\": true, \"ran\": true, \"portal_ok\": false, \"portal_latency_ms\": 242864.07, \"portal_grounding_ok\": false, \"primary_latency_ms\": 10341.29, \"portal_error\": \"ProviderError: TIMEOUT: The configured model provider timed out before it could return a decision (openai request timed out: The read operation timed out). Please retry.\", \"portal_tokens\": 0}, \"timeline_closure\": \"run.completed\"}",
+    "grounding_details": "{\"checked_numbers\": [\"3313574\", \"28016\", \"5.52\", \"19\", \"36\", \"11\", \"1\", \"4\", \"-7368,\", \"+15020\", \"24\"], \"ungrounded_numbers\": [], \"used_model\": true, \"run_id\": \"cd2ab2e59a7b421d9bf8ecefc9c72be4\", \"model_error\": null, \"telemetry\": {\"provider\": \"openrouter\", \"model\": \"google/gemini-2.5-flash-lite\", \"latency_ms\": 8587.48, \"tokens\": 10152, \"prompt_tokens\": 0, \"completion_tokens\": 0, \"llm_calls_count\": 3, \"cost_usd\": null, \"ok\": true, \"error\": null}, \"verifier\": {\"ran\": true, \"verdict\": \"unparsed\", \"reason\": \"<ctrl42>call\\nprint(default_api.get_audit_inputs(task_update=default_api.GetAuditInputsTaskUpdate(operation='start', expected_revision=0, user_quote='Audit the stored report draft: call get_audit_inputs once, compare every number in the draf\", \"corrected\": false, \"original_body\": \"Cortensor Night Shift \\u2014 2026-12-13\\n- Chain: 3313574 blocks, 28016 tx today.\\n- Block time: 5.5s avg.\\n- Nodes: 19 active / 36 registered.\\n- Portal: health check ok, 11 sessions; model probe today: 1 of 4 models answered.\\n- Gas price: 0.29.\\n- Distinct node versions: 4.\\n- Total transactions: 6635193.\\nWhat changed since yesterday: active nodes unchanged, tx today -7368, blocks +15020.\\nIncidents: None in the last 24 hours.\", \"final_body\": \"Cortensor Night Shift \\u2014 2026-12-13\\n- Chain: 3313574 blocks, 28016 tx today.\\n- Block time: 5.5s avg.\\n- Nodes: 19 active / 36 registered.\\n- Portal: health check ok, 11 sessions; model probe today: 1 of 4 models answered.\\n- Gas price: 0.29.\\n- Distinct node versions: 4.\\n- Total transactions: 6635193.\\nWhat changed since yesterday: active nodes unchanged, tx today -7368, blocks +15020.\\nIncidents: None in the last 24 hours.\", \"run_id\": \"2773949e9a7446d3bc75985ac19d35d8\", \"tokens\": 0, \"llm_calls_count\": 1}, \"fallback_switches\": 0, \"fallback_chain\": [{\"provider\": \"openrouter\", \"model\": \"google/gemini-2.5-flash-lite\", \"ok\": true, \"latency_ms\": 8587.48}], \"template_used_because\": \"verifier verdict unparsed\", \"reporter_refusals\": [], \"portal_comparison\": {\"enabled\": true, \"ran\": true, \"portal_ok\": false, \"portal_latency_ms\": 300404.5, \"portal_grounding_ok\": false, \"primary_latency_ms\": 8587.48, \"portal_error\": \"TurnTimeoutError: Turn execution timed out after 300.00 seconds.\", \"portal_tokens\": 0}, \"timeline_closure\": \"run.completed\"}",
     "delivered": 1,
     "delivery_target": "-1006001436099"
   },
   "last_night_timeline": {
     "ok": true,
-    "session_id": "morning-2026-12-12",
+    "session_id": "morning-2026-12-13",
     "workflow": "morning_report",
-    "reference_id": "2026-12-12",
-    "captured_at": "2026-12-12T09:13:31.968247+00:00",
+    "reference_id": "2026-12-13",
+    "captured_at": "2026-12-13T09:10:57.615026+00:00",
     "event_count": 11,
     "shown_count": 11,
     "tool_calls": [],
     "outcomes": [
       {
         "seq": 8,
-        "timestamp": "2026-12-12 09:09:12",
+        "timestamp": "2026-12-13 09:05:52",
         "event_type": "turn.outcome",
         "summary": "turn.outcome",
         "status": "turn.outcome"
       },
       {
         "seq": 9,
-        "timestamp": "2026-12-12 09:09:12",
+        "timestamp": "2026-12-13 09:05:52",
         "event_type": "memory.capture.result",
         "summary": "memory.capture.result",
         "status": "memory.capture.result"
       },
       {
         "seq": 11,
-        "timestamp": "2026-12-12 09:09:12",
+        "timestamp": "2026-12-13 09:05:52",
         "event_type": "run.completed",
         "summary": "run.completed",
         "status": "run.completed"
@@ -142,7 +144,7 @@
     "entries": [
       {
         "seq": 1,
-        "timestamp": "2026-12-12 09:09:03",
+        "timestamp": "2026-12-13 09:05:44",
         "kind": "event",
         "actor": "",
         "event_type": "thread.decision",
@@ -151,7 +153,7 @@
       },
       {
         "seq": 2,
-        "timestamp": "2026-12-12 09:09:03",
+        "timestamp": "2026-12-13 09:05:45",
         "kind": "event",
         "actor": "",
         "event_type": "session.context.budget",
@@ -160,7 +162,7 @@
       },
       {
         "seq": 3,
-        "timestamp": "2026-12-12 09:09:04",
+        "timestamp": "2026-12-13 09:05:45",
         "kind": "event",
         "actor": "",
         "event_type": "memory.context.built",
@@ -169,7 +171,7 @@
       },
       {
         "seq": 4,
-        "timestamp": "2026-12-12 09:09:04",
+        "timestamp": "2026-12-13 09:05:45",
         "kind": "event",
         "actor": "",
         "event_type": "knowledge_graph.source.resolved",
@@ -178,7 +180,7 @@
       },
       {
         "seq": 5,
-        "timestamp": "2026-12-12 09:09:04",
+        "timestamp": "2026-12-13 09:05:45",
         "kind": "event",
         "actor": "",
         "event_type": "knowledge_graph.query.started",
@@ -187,7 +189,7 @@
       },
       {
         "seq": 6,
-        "timestamp": "2026-12-12 09:09:04",
+        "timestamp": "2026-12-13 09:05:45",
         "kind": "event",
         "actor": "",
         "event_type": "knowledge_graph.query.completed",
@@ -196,16 +198,16 @@
       },
       {
         "seq": 7,
-        "timestamp": "2026-12-12 09:09:05",
+        "timestamp": "2026-12-13 09:05:46",
         "kind": "message",
         "actor": "user",
         "event_type": "message.inbound",
-        "summary": "Summarise this stored snapshot (collected by Night Shift, dated 2026-12-12 09:00 UTC; everything needed is below, no lookup). Stored Cortensor metrics: { \"da...",
+        "summary": "Summarise this stored snapshot (collected by Night Shift, dated 2026-12-13 09:00 UTC; everything needed is below, no lookup). Stored Cortensor metrics: { \"da...",
         "status": ""
       },
       {
         "seq": 8,
-        "timestamp": "2026-12-12 09:09:12",
+        "timestamp": "2026-12-13 09:05:52",
         "kind": "event",
         "actor": "",
         "event_type": "turn.outcome",
@@ -214,7 +216,7 @@
       },
       {
         "seq": 9,
-        "timestamp": "2026-12-12 09:09:12",
+        "timestamp": "2026-12-13 09:05:52",
         "kind": "event",
         "actor": "",
         "event_type": "memory.capture.result",
@@ -223,16 +225,16 @@
       },
       {
         "seq": 10,
-        "timestamp": "2026-12-12 09:09:12",
+        "timestamp": "2026-12-13 09:05:52",
         "kind": "message",
         "actor": "assistant",
         "event_type": "message.outbound",
-        "summary": "night-shift: task_update { expected_revision: 0 user_quote: \"Summarise this stored snapshot (collected by Night Shift, dated 2026-12-12 09:00 UTC; everything...",
+        "summary": "night-shift: Cortensor Night Shift \u2014 2026-12-13 - Chain: 3313574 blocks, 28016 tx today. - Block time: 5.5s avg. - Nodes: 19 active / 36 registered. - Portal...",
         "status": ""
       },
       {
         "seq": 11,
-        "timestamp": "2026-12-12 09:09:12",
+        "timestamp": "2026-12-13 09:05:52",
         "kind": "event",
         "actor": "",
         "event_type": "run.completed",
@@ -243,6 +245,142 @@
     "error": null
   },
   "recent_timelines": [
+    {
+      "ok": true,
+      "session_id": "morning-2026-12-13",
+      "workflow": "morning_report",
+      "reference_id": "2026-12-13",
+      "captured_at": "2026-12-13T09:10:57.615026+00:00",
+      "event_count": 11,
+      "shown_count": 11,
+      "tool_calls": [],
+      "outcomes": [
+        {
+          "seq": 8,
+          "timestamp": "2026-12-13 09:05:52",
+          "event_type": "turn.outcome",
+          "summary": "turn.outcome",
+          "status": "turn.outcome"
+        },
+        {
+          "seq": 9,
+          "timestamp": "2026-12-13 09:05:52",
+          "event_type": "memory.capture.result",
+          "summary": "memory.capture.result",
+          "status": "memory.capture.result"
+        },
+        {
+          "seq": 11,
+          "timestamp": "2026-12-13 09:05:52",
+          "event_type": "run.completed",
+          "summary": "run.completed",
+          "status": "run.completed"
+        }
+      ],
+      "turn_closure": "run.completed",
+      "entries": [
+        {
+          "seq": 1,
+          "timestamp": "2026-12-13 09:05:44",
+          "kind": "event",
+          "actor": "",
+          "event_type": "thread.decision",
+          "summary": "thread.decision",
+          "status": ""
+        },
+        {
+          "seq": 2,
+          "timestamp": "2026-12-13 09:05:45",
+          "kind": "event",
+          "actor": "",
+          "event_type": "session.context.budget",
+          "summary": "session.context.budget",
+          "status": ""
+        },
+        {
+          "seq": 3,
+          "timestamp": "2026-12-13 09:05:45",
+          "kind": "event",
+          "actor": "",
+          "event_type": "memory.context.built",
+          "summary": "memory.context.built",
+          "status": ""
+        },
+        {
+          "seq": 4,
+          "timestamp": "2026-12-13 09:05:45",
+          "kind": "event",
+          "actor": "",
+          "event_type": "knowledge_graph.source.resolved",
+          "summary": "knowledge_graph.source.resolved",
+          "status": ""
+        },
+        {
+          "seq": 5,
+          "timestamp": "2026-12-13 09:05:45",
+          "kind": "event",
+          "actor": "",
+          "event_type": "knowledge_graph.query.started",
+          "summary": "knowledge_graph.query.started",
+          "status": ""
+        },
+        {
+          "seq": 6,
+          "timestamp": "2026-12-13 09:05:45",
+          "kind": "event",
+          "actor": "",
+          "event_type": "knowledge_graph.query.completed",
+          "summary": "knowledge_graph.query.completed",
+          "status": ""
+        },
+        {
+          "seq": 7,
+          "timestamp": "2026-12-13 09:05:46",
+          "kind": "message",
+          "actor": "user",
+          "event_type": "message.inbound",
+          "summary": "Summarise this stored snapshot (collected by Night Shift, dated 2026-12-13 09:00 UTC; everything needed is below, no lookup). Stored Cortensor metrics: { \"da...",
+          "status": ""
+        },
+        {
+          "seq": 8,
+          "timestamp": "2026-12-13 09:05:52",
+          "kind": "event",
+          "actor": "",
+          "event_type": "turn.outcome",
+          "summary": "turn.outcome",
+          "status": ""
+        },
+        {
+          "seq": 9,
+          "timestamp": "2026-12-13 09:05:52",
+          "kind": "event",
+          "actor": "",
+          "event_type": "memory.capture.result",
+          "summary": "memory.capture.result",
+          "status": ""
+        },
+        {
+          "seq": 10,
+          "timestamp": "2026-12-13 09:05:52",
+          "kind": "message",
+          "actor": "assistant",
+          "event_type": "message.outbound",
+          "summary": "night-shift: Cortensor Night Shift \u2014 2026-12-13 - Chain: 3313574 blocks, 28016 tx today. - Block time: 5.5s avg. - Nodes: 19 active / 36 registered. - Portal...",
+          "status": ""
+        },
+        {
+          "seq": 11,
+          "timestamp": "2026-12-13 09:05:52",
+          "kind": "event",
+          "actor": "",
+          "event_type": "run.completed",
+          "summary": "run.completed",
+          "status": ""
+        }
+      ],
+      "error": null
+    },
     {
       "ok": true,
       "session_id": "morning-2026-12-12",
@@ -816,142 +954,6 @@
         }
       ],
       "error": null
-    },
-    {
-      "ok": true,
-      "session_id": "morning-2026-12-08",
-      "workflow": "morning_report",
-      "reference_id": "2026-12-08",
-      "captured_at": "2026-12-08T09:04:27.211347+00:00",
-      "event_count": 11,
-      "shown_count": 11,
-      "tool_calls": [],
-      "outcomes": [
-        {
-          "seq": 8,
-          "timestamp": "2026-12-08 09:02:16",
-          "event_type": "turn.outcome",
-          "summary": "turn.outcome",
-          "status": "turn.outcome"
-        },
-        {
-          "seq": 9,
-          "timestamp": "2026-12-08 09:02:16",
-          "event_type": "memory.capture.result",
-          "summary": "memory.capture.result",
-          "status": "memory.capture.result"
-        },
-        {
-          "seq": 11,
-          "timestamp": "2026-12-08 09:02:16",
-          "event_type": "run.completed",
-          "summary": "run.completed",
-          "status": "run.completed"
-        }
-      ],
-      "turn_closure": "run.completed",
-      "entries": [
-        {
-          "seq": 1,
-          "timestamp": "2026-12-08 09:02:11",
-          "kind": "event",
-          "actor": "",
-          "event_type": "thread.decision",
-          "summary": "thread.decision",
-          "status": ""
-        },
-        {
-          "seq": 2,
-          "timestamp": "2026-12-08 09:02:11",
-          "kind": "event",
-          "actor": "",
-          "event_type": "session.context.budget",
-          "summary": "session.context.budget",
-          "status": ""
-        },
-        {
-          "seq": 3,
-          "timestamp": "2026-12-08 09:02:11",
-          "kind": "event",
-          "actor": "",
-          "event_type": "memory.context.built",
-          "summary": "memory.context.built",
-          "status": ""
-        },
-        {
-          "seq": 4,
-          "timestamp": "2026-12-08 09:02:11",
-          "kind": "event",
-          "actor": "",
-          "event_type": "knowledge_graph.source.resolved",
-          "summary": "knowledge_graph.source.resolved",
-          "status": ""
-        },
-        {
-          "seq": 5,
-          "timestamp": "2026-12-08 09:02:12",
-          "kind": "event",
-          "actor": "",
-          "event_type": "knowledge_graph.query.started",
-          "summary": "knowledge_graph.query.started",
-          "status": ""
-        },
-        {
-          "seq": 6,
-          "timestamp": "2026-12-08 09:02:12",
-          "kind": "event",
-          "actor": "",
-          "event_type": "knowledge_graph.query.completed",
-          "summary": "knowledge_graph.query.completed",
-          "status": ""
-        },
-        {
-          "seq": 7,
-          "timestamp": "2026-12-08 09:02:12",
-          "kind": "message",
-          "actor": "user",
-          "event_type": "message.inbound",
-          "summary": "Morning report date: 2026-12-08 (09:00 UTC). Latest stored Cortensor metrics: { \"dashboard.active_nodes_10m\": 19.0, \"dashboard.active_nodes_1440m\": 19.0, \"da...",
-          "status": ""
-        },
-        {
-          "seq": 8,
-          "timestamp": "2026-12-08 09:02:16",
-          "kind": "event",
-          "actor": "",
-          "event_type": "turn.outcome",
-          "summary": "turn.outcome",
-          "status": ""
-        },
-        {
-          "seq": 9,
-          "timestamp": "2026-12-08 09:02:16",
-          "kind": "event",
-          "actor": "",
-          "event_type": "memory.capture.result",
-          "summary": "memory.capture.result",
-          "status": ""
-        },
-        {
-          "seq": 10,
-          "timestamp": "2026-12-08 09:02:16",
-          "kind": "message",
-          "actor": "assistant",
-          "event_type": "message.outbound",
-          "summary": "night-shift: I couldn't provide a grounded current general answer because Missing exact-date evidence for an exact-date freshness answer.. Please retry with ...",
-          "status": ""
-        },
-        {
-          "seq": 11,
-          "timestamp": "2026-12-08 09:02:16",
-          "kind": "event",
-          "actor": "",
-          "event_type": "run.completed",
-          "summary": "run.completed",
-          "status": ""
-        }
-      ],
-      "error": null
     }
   ],
   "incidents": [],
@@ -962,6 +964,97 @@
     "openminion_events": []
   },
   "memory_consolidations": [
+    {
+      "id": 11,
+      "recorded_at": "2026-12-13T09:11:06.922357+00:00",
+      "session_id": "morning-2026-12-13",
+      "agent_id": "night-shift",
+      "target_scope": "agent:night-shift",
+      "ok": true,
+      "applied": false,
+      "reason_code": "NO_RECENT_ROLLOUT",
+      "memory_bytes_before": 299008,
+      "memory_bytes_after": 299008,
+      "records_before": 40,
+      "records_after": 40,
+      "raw_json": "{\"recorded_at\": \"2026-12-13T09:11:06.922357+00:00\", \"session_id\": \"morning-2026-12-13\", \"agent_id\": \"night-shift\", \"target_scope\": \"agent:night-shift\", \"ok\": true, \"exit_code\": 1, \"applied\": false, \"reason_code\": \"NO_RECENT_ROLLOUT\", \"memory_bytes_before\": 299008, \"memory_bytes_after\": 299008, \"bytes_delta\": 0, \"records_before\": 40, \"records_after\": 40, \"stats_before\": {\"scope\": null, \"active_record_count\": 40, \"soft_deleted_count\": 0, \"per_type\": [{\"type\": \"decision\", \"count\": 31, \"avg_confidence\": 0.5645}, {\"type\": \"fact\", \"count\": 9, \"avg_confidence\": 0.4937}], \"supersession_chain_count\": 0, \"max_chain_depth\": 0, \"candidate_counts\": {}}, \"stats_after\": {\"scope\": null, \"active_record_count\": 40, \"soft_deleted_count\": 0, \"per_type\": [{\"type\": \"decision\", \"count\": 31, \"avg_confidence\": 0.5645}, {\"type\": \"fact\", \"count\": 9, \"avg_confidence\": 0.4937}], \"supersession_chain_count\": 0, \"max_chain_depth\": 0, \"candidate_counts\": {}}, \"raw\": {\"applied\": false, \"reason_code\": \"NO_RECENT_ROLLOUT\", \"eligibility_reason_code\": \"NO_RECENT_ROLLOUT\", \"state_hash\": \"\", \"payload\": null, \"merge_decisions\": null, \"write_result\": {}, \"marker_result\": null, \"session_id\": \"morning-2026-12-13\", \"agent_id\": \"night-shift\", \"target_scope\": \"agent:night-shift\", \"turn_id\": \"manual\", \"model\": \"oss-20b\", \"force\": false, \"gate_bypassed_reason\": null, \"manual_marker\": \"in-memory\", \"manual_gating\": \"fresh-in-memory\", \"rate_limit_probe\": \"unavailable\", \"maintenance_path\": \"unchanged\"}}",
+      "raw": {
+        "recorded_at": "2026-12-13T09:11:06.922357+00:00",
+        "session_id": "morning-2026-12-13",
+        "agent_id": "night-shift",
+        "target_scope": "agent:night-shift",
+        "ok": true,
+        "exit_code": 1,
+        "applied": false,
+        "reason_code": "NO_RECENT_ROLLOUT",
+        "memory_bytes_before": 299008,
+        "memory_bytes_after": 299008,
+        "bytes_delta": 0,
+        "records_before": 40,
+        "records_after": 40,
+        "stats_before": {
+          "scope": null,
+          "active_record_count": 40,
+          "soft_deleted_count": 0,
+          "per_type": [
+            {
+              "type": "decision",
+              "count": 31,
+              "avg_confidence": 0.5645
+            },
+            {
+              "type": "fact",
+              "count": 9,
+              "avg_confidence": 0.4937
+            }
+          ],
+          "supersession_chain_count": 0,
+          "max_chain_depth": 0,
+          "candidate_counts": {}
+        },
+        "stats_after": {
+          "scope": null,
+          "active_record_count": 40,
+          "soft_deleted_count": 0,
+          "per_type": [
+            {
+              "type": "decision",
+              "count": 31,
+              "avg_confidence": 0.5645
+            },
+            {
+              "type": "fact",
+              "count": 9,
+              "avg_confidence": 0.4937
+            }
+          ],
+          "supersession_chain_count": 0,
+          "max_chain_depth": 0,
+          "candidate_counts": {}
+        },
+        "raw": {
+          "applied": false,
+          "reason_code": "NO_RECENT_ROLLOUT",
+          "eligibility_reason_code": "NO_RECENT_ROLLOUT",
+          "state_hash": "",
+          "payload": null,
+          "merge_decisions": null,
+          "write_result": {},
+          "marker_result": null,
+          "session_id": "morning-2026-12-13",
+          "agent_id": "night-shift",
+          "target_scope": "agent:night-shift",
+          "turn_id": "manual",
+          "model": "oss-20b",
+          "force": false,
+          "gate_bypassed_reason": null,
+          "manual_marker": "in-memory",
+          "manual_gating": "fresh-in-memory",
+          "rate_limit_probe": "unavailable",
+          "maintenance_path": "unchanged"
+        }
+      }
+    },
     {
       "id": 10,
       "recorded_at": "2026-12-12T09:13:40.979077+00:00",
@@ -1507,116 +1600,10 @@
           "maintenance_path": "unchanged"
         }
       }
-    },
-    {
-      "id": 4,
-      "recorded_at": "2026-12-06T09:09:36.763024+00:00",
-      "session_id": "morning-2026-12-06",
-      "agent_id": "night-shift",
-      "target_scope": "agent:night-shift",
-      "ok": true,
-      "applied": false,
-      "reason_code": "NO_RECENT_ROLLOUT",
-      "memory_bytes_before": 204800,
-      "memory_bytes_after": 204800,
-      "records_before": 11,
-      "records_after": 11,
-      "raw_json": "{\"recorded_at\": \"2026-12-06T09:09:36.763024+00:00\", \"session_id\": \"morning-2026-12-06\", \"agent_id\": \"night-shift\", \"target_scope\": \"agent:night-shift\", \"ok\": true, \"exit_code\": 1, \"applied\": false, \"reason_code\": \"NO_RECENT_ROLLOUT\", \"memory_bytes_before\": 204800, \"memory_bytes_after\": 204800, \"bytes_delta\": 0, \"records_before\": 11, \"records_after\": 11, \"stats_before\": {\"scope\": null, \"active_record_count\": 11, \"soft_deleted_count\": 0, \"per_type\": [{\"type\": \"decision\", \"count\": 9, \"avg_confidence\": 0.7222}, {\"type\": \"fact\", \"count\": 2, \"avg_confidence\": 0.5}], \"supersession_chain_count\": 0, \"max_chain_depth\": 0, \"candidate_counts\": {}}, \"stats_after\": {\"scope\": null, \"active_record_count\": 11, \"soft_deleted_count\": 0, \"per_type\": [{\"type\": \"decision\", \"count\": 9, \"avg_confidence\": 0.7222}, {\"type\": \"fact\", \"count\": 2, \"avg_confidence\": 0.5}], \"supersession_chain_count\": 0, \"max_chain_depth\": 0, \"candidate_counts\": {}}, \"raw\": {\"applied\": false, \"reason_code\": \"NO_RECENT_ROLLOUT\", \"eligibility_reason_code\": \"NO_RECENT_ROLLOUT\", \"state_hash\": \"\", \"payload\": null, \"merge_decisions\": null, \"write_result\": {}, \"marker_result\": null, \"session_id\": \"morning-2026-12-06\", \"agent_id\": \"night-shift\", \"target_scope\": \"agent:night-shift\", \"turn_id\": \"manual\", \"model\": \"gemma4\", \"force\": false, \"gate_bypassed_reason\": null, \"manual_marker\": \"in-memory\", \"manual_gating\": \"fresh-in-memory\", \"rate_limit_probe\": \"unavailable\", \"maintenance_path\": \"unchanged\"}}",
-      "raw": {
-        "recorded_at": "2026-12-06T09:09:36.763024+00:00",
-        "session_id": "morning-2026-12-06",
-        "agent_id": "night-shift",
-        "target_scope": "agent:night-shift",
-        "ok": true,
-        "exit_code": 1,
-        "applied": false,
-        "reason_code": "NO_RECENT_ROLLOUT",
-        "memory_bytes_before": 204800,
-        "memory_bytes_after": 204800,
-        "bytes_delta": 0,
-        "records_before": 11,
-        "records_after": 11,
-        "stats_before": {
-          "scope": null,
-          "active_record_count": 11,
-          "soft_deleted_count": 0,
-          "per_type": [
-            {
-              "type": "decision",
-              "count": 9,
-              "avg_confidence": 0.7222
-            },
-            {
-              "type": "fact",
-              "count": 2,
-              "avg_confidence": 0.5
-            }
-          ],
-          "supersession_chain_count": 0,
-          "max_chain_depth": 0,
-          "candidate_counts": {}
-        },
-        "stats_after": {
-          "scope": null,
-          "active_record_count": 11,
-          "soft_deleted_count": 0,
-          "per_type": [
-            {
-              "type": "decision",
-              "count": 9,
-              "avg_confidence": 0.7222
-            },
-            {
-              "type": "fact",
-              "count": 2,
-              "avg_confidence": 0.5
-            }
-          ],
-          "supersession_chain_count": 0,
-          "max_chain_depth": 0,
-          "candidate_counts": {}
-        },
-        "raw": {
-          "applied": false,
-          "reason_code": "NO_RECENT_ROLLOUT",
-          "eligibility_reason_code": "NO_RECENT_ROLLOUT",
-          "state_hash": "",
-          "payload": null,
-          "merge_decisions": null,
-          "write_result": {},
-          "marker_result": null,
-          "session_id": "morning-2026-12-06",
-          "agent_id": "night-shift",
-          "target_scope": "agent:night-shift",
-          "turn_id": "manual",
-          "model": "gemma4",
-          "force": false,
-          "gate_bypassed_reason": null,
-          "manual_marker": "in-memory",
-          "manual_gating": "fresh-in-memory",
-          "rate_limit_probe": "unavailable",
-          "maintenance_path": "unchanged"
-        }
-      }
     }
   ],
   "signal_history": {
     "portal.healthy": [
-      {
-        "collected_at": "2026-12-12T09:08:59.740021+00:00",
-        "metric_value": 1.0,
-        "source": "portal_health"
-      },
-      {
-        "collected_at": "2026-12-12T09:25:07.355357+00:00",
-        "metric_value": 1.0,
-        "source": "portal_health"
-      },
-      {
-        "collected_at": "2026-12-12T09:40:29.860524+00:00",
-        "metric_value": 1.0,
-        "source": "portal_health"
-      },
       {
         "collected_at": "2026-12-12T09:55:35.100944+00:00",
         "metric_value": 1.0,
@@ -2079,27 +2066,27 @@
       },
       {
         "collected_at": "2026-12-13T09:05:42.082495+00:00",
+        "metric_value": 1.0,
+        "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-13T09:26:09.608740+00:00",
+        "metric_value": 1.0,
+        "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-13T09:41:16.947554+00:00",
+        "metric_value": 1.0,
+        "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-13T09:56:03.261130+00:00",
         "metric_value": 1.0,
         "source": "portal_health"
       }
     ],
     "portal.tracked_sessions": [
       {
-        "collected_at": "2026-12-12T09:08:59.740021+00:00",
-        "metric_value": 11.0,
-        "source": "portal_health"
-      },
-      {
-        "collected_at": "2026-12-12T09:25:07.355357+00:00",
-        "metric_value": 11.0,
-        "source": "portal_health"
-      },
-      {
-        "collected_at": "2026-12-12T09:40:29.860524+00:00",
-        "metric_value": 11.0,
-        "source": "portal_health"
-      },
-      {
         "collected_at": "2026-12-12T09:55:35.100944+00:00",
         "metric_value": 11.0,
         "source": "portal_health"
@@ -2563,24 +2550,24 @@
         "collected_at": "2026-12-13T09:05:42.082495+00:00",
         "metric_value": 11.0,
         "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-13T09:26:09.608740+00:00",
+        "metric_value": 11.0,
+        "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-13T09:41:16.947554+00:00",
+        "metric_value": 11.0,
+        "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-13T09:56:03.261130+00:00",
+        "metric_value": 11.0,
+        "source": "portal_health"
       }
     ],
     "dashboard.active_nodes_5m": [
-      {
-        "collected_at": "2026-12-12T09:08:59.036199+00:00",
-        "metric_value": 19.0,
-        "source": "dashboard_active_nodes"
-      },
-      {
-        "collected_at": "2026-12-12T09:25:06.620106+00:00",
-        "metric_value": 19.0,
-        "source": "dashboard_active_nodes"
-      },
-      {
-        "collected_at": "2026-12-12T09:40:29.143744+00:00",
-        "metric_value": 19.0,
-        "source": "dashboard_active_nodes"
-      },
       {
         "collected_at": "2026-12-12T09:55:34.328363+00:00",
         "metric_value": 19.0,
@@ -3045,24 +3032,24 @@
         "collected_at": "2026-12-13T09:05:41.267950+00:00",
         "metric_value": 19.0,
         "source": "dashboard_active_nodes"
+      },
+      {
+        "collected_at": "2026-12-13T09:26:08.956495+00:00",
+        "metric_value": 19.0,
+        "source": "dashboard_active_nodes"
+      },
+      {
+        "collected_at": "2026-12-13T09:41:16.142701+00:00",
+        "metric_value": 19.0,
+        "source": "dashboard_active_nodes"
+      },
+      {
+        "collected_at": "2026-12-13T09:56:02.496862+00:00",
+        "metric_value": 19.0,
+        "source": "dashboard_active_nodes"
       }
     ],
     "dashboard.total_nodes_registered": [
-      {
-        "collected_at": "2026-12-12T09:08:59.642246+00:00",
-        "metric_value": 36.0,
-        "source": "dashboard_node_versions"
-      },
-      {
-        "collected_at": "2026-12-12T09:25:07.259550+00:00",
-        "metric_value": 36.0,
-        "source": "dashboard_node_versions"
-      },
-      {
-        "collected_at": "2026-12-12T09:40:29.760324+00:00",
-        "metric_value": 36.0,
-        "source": "dashboard_node_versions"
-      },
       {
         "collected_at": "2026-12-12T09:55:34.999859+00:00",
         "metric_value": 36.0,
@@ -3527,24 +3514,24 @@
         "collected_at": "2026-12-13T09:05:41.982004+00:00",
         "metric_value": 36.0,
         "source": "dashboard_node_versions"
+      },
+      {
+        "collected_at": "2026-12-13T09:26:09.516501+00:00",
+        "metric_value": 36.0,
+        "source": "dashboard_node_versions"
+      },
+      {
+        "collected_at": "2026-12-13T09:41:16.845560+00:00",
+        "metric_value": 36.0,
+        "source": "dashboard_node_versions"
+      },
+      {
+        "collected_at": "2026-12-13T09:56:03.149415+00:00",
+        "metric_value": 36.0,
+        "source": "dashboard_node_versions"
       }
     ],
     "explorer.average_block_time_ms": [
-      {
-        "collected_at": "2026-12-12T09:08:58.699275+00:00",
-        "metric_value": 7821.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-12T09:25:06.251960+00:00",
-        "metric_value": 6331.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-12T09:40:28.458292+00:00",
-        "metric_value": 6929.0,
-        "source": "explorer_stats"
-      },
       {
         "collected_at": "2026-12-12T09:55:33.956549+00:00",
         "metric_value": 5531.0,
@@ -4009,24 +3996,24 @@
         "collected_at": "2026-12-13T09:05:40.457364+00:00",
         "metric_value": 5519.0,
         "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-13T09:26:08.612005+00:00",
+        "metric_value": 6095.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-13T09:41:15.810692+00:00",
+        "metric_value": 5601.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-13T09:56:02.062288+00:00",
+        "metric_value": 5553.0,
+        "source": "explorer_stats"
       }
     ],
     "explorer.transactions_today": [
-      {
-        "collected_at": "2026-12-12T09:08:58.699275+00:00",
-        "metric_value": 35384.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-12T09:25:06.251960+00:00",
-        "metric_value": 35384.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-12T09:40:28.458292+00:00",
-        "metric_value": 35384.0,
-        "source": "explorer_stats"
-      },
       {
         "collected_at": "2026-12-12T09:55:33.956549+00:00",
         "metric_value": 35384.0,
@@ -4489,27 +4476,27 @@
       },
       {
         "collected_at": "2026-12-13T09:05:40.457364+00:00",
+        "metric_value": 28016.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-13T09:26:08.612005+00:00",
+        "metric_value": 28016.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-13T09:41:15.810692+00:00",
+        "metric_value": 28016.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-13T09:56:02.062288+00:00",
         "metric_value": 28016.0,
         "source": "explorer_stats"
       }
     ],
     "explorer.total_blocks": [
       {
-        "collected_at": "2026-12-12T09:08:58.699275+00:00",
-        "metric_value": 3298554.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-12T09:25:06.251960+00:00",
-        "metric_value": 3298554.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-12T09:40:28.458292+00:00",
-        "metric_value": 3299741.0,
-        "source": "explorer_stats"
-      },
-      {
         "collected_at": "2026-12-12T09:55:33.956549+00:00",
         "metric_value": 3299741.0,
         "source": "explorer_stats"
@@ -4972,6 +4959,21 @@
       {
         "collected_at": "2026-12-13T09:05:40.457364+00:00",
         "metric_value": 3313574.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-13T09:26:08.612005+00:00",
+        "metric_value": 3313574.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-13T09:41:15.810692+00:00",
+        "metric_value": 3314781.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-13T09:56:02.062288+00:00",
+        "metric_value": 3314781.0,
         "source": "explorer_stats"
       }
     ]
@@ -5361,18 +5363,6 @@
   },
   "chart_series": {
     "active_nodes": [
-      [
-        "2026-12-06T09:24:37.828437+00:00",
-        19.0
-      ],
-      [
-        "2026-12-06T09:39:40.741757+00:00",
-        19.0
-      ],
-      [
-        "2026-12-06T09:54:51.130089+00:00",
-        19.0
-      ],
       [
         "2026-12-06T10:09:53.473373+00:00",
         19.0
@@ -8056,21 +8046,21 @@
       [
         "2026-12-13T09:05:41.267950+00:00",
         19.0
+      ],
+      [
+        "2026-12-13T09:26:08.956495+00:00",
+        19.0
+      ],
+      [
+        "2026-12-13T09:41:16.142701+00:00",
+        19.0
+      ],
+      [
+        "2026-12-13T09:56:02.496862+00:00",
+        19.0
       ]
     ],
     "block_time_s": [
-      [
-        "2026-12-06T09:24:37.462667+00:00",
-        4.607
-      ],
-      [
-        "2026-12-06T09:39:40.403340+00:00",
-        5.588
-      ],
-      [
-        "2026-12-06T09:54:50.817186+00:00",
-        4.282
-      ],
       [
         "2026-12-06T10:09:53.128488+00:00",
         5.517
@@ -10754,6 +10744,18 @@
       [
         "2026-12-13T09:05:40.457364+00:00",
         5.519
+      ],
+      [
+        "2026-12-13T09:26:08.612005+00:00",
+        6.095
+      ],
+      [
+        "2026-12-13T09:41:15.810692+00:00",
+        5.601
+      ],
+      [
+        "2026-12-13T09:56:02.062288+00:00",
+        5.553
       ]
     ],
     "process_starts": [
@@ -10782,7 +10784,8 @@
       "2026-12-11T08:17:36.343627+00:00",
       "2026-12-11T09:24:10.573340+00:00",
       "2026-12-12T09:25:06.210638+00:00",
-      "2026-12-12T10:24:22.494072+00:00"
+      "2026-12-12T10:24:22.494072+00:00",
+      "2026-12-13T09:56:02.049047+00:00"
     ]
   },
   "field_log": [
