@@ -9,21 +9,25 @@ Autonomous **PyClaw (`openminion`)** operations monitor, morning digest reporter
 
 - Collects 15-minute telemetry from Cortensor Explorer (`api/v2/*`), Dashboard backend (`db-be-mainnet1.cortensor.network`), and Portal `/health`.
 - Generates phone-friendly Telegram morning reports with `"What changed since yesterday"` diffs, deterministic numeric grounding (`grounding.py`), and a second **PyClaw Verifier** subagent.
-- Provides private per-node operator alerts via Telegram (`/watch <0xAddress>`, `/unwatch`, `/status`) backed by live `/all-node-version-summary` and `/leaderboard` joins (verified live; legacy `/stats/node/{address}` returns HTTP 404).
-- Publishes a public status page every hour (https://bck-stack.github.io/night-shift/status/) tracking uptime %, collector latency, provider fallback switches, recoveries, and Portal requests served.
-- Cortensor Portal (`api.cortensor.app/v1`, `gemma4`) runs side by side on every morning report since 4 Dec 2026 23:11 UTC, with latency and grounding logged. OpenRouter (Gemini 2.5 Flash-Lite) still drafts the posted report, because Portal models took 39 to 49 s for a short report and did not finish the full draft inside the 90 s turn limit.
-- 7-day unattended run on a Debian 12 `e2-micro` VM since 3 Dec 2026 08:02 UTC; a small offline sample (`runs/sample-soak/`, 61 events) and a 20-turn OpenRouter benchmark (`runs/openrouter-20-turns/`) are committed for `replay`.
+- Provides private per-node operator alerts and live Q&A via Telegram (`/watch <0xAddress>`, `/unwatch`, `/status`, `/ask <question>` polled every 10 seconds) backed by live `/all-node-version-summary` + `/leaderboard` joins and tool-enabled SQLite/Portal queries (verified live; legacy `/stats/node/{address}` returns HTTP 404).
+- Publishes a public status page every hour (https://bck-stack.github.io/night-shift/status/) tracking uptime %, collector latency, provider fallback switches, recoveries, and 7-day Portal requests served.
+- Cortensor Portal (`api.cortensor.app/v1`, `gemma4` from 4–8 Dec and `oss-20b` since 8 Dec 19:39 UTC) runs side by side on every morning report, plus a daily 4-model probe (`gemma4`, `oss-20b`, `oss-120b`, `qwen`). OpenRouter (Gemini 2.5 Flash-Lite) drafts the posted report because full OpenMinion turns on Portal rarely finish: from 10 to 15 Dec `oss-20b` answered 6 of 6 direct calls (21 to 39 s) and 1 of 6 side-by-side turns inside the 300 s limit.
+- Unattended run on a Debian 12 `e2-micro` VM since 3 Dec 2026 08:02 UTC (`0` crash restarts); a small offline sample (`runs/sample-soak/`, 61 events) and a 20-turn OpenRouter benchmark (`runs/openrouter-20-turns/`) are committed for `replay`.
 
 ## Building Blocks Tested
 
 | PyClaw (OpenMinion) Building Block | How Night Shift Uses It | Status |
 | --- | --- | --- |
-| `@tool` & `@tool(dangerous=True)` | Read-only signal/baseline queries + approval-gated `publish_incident_note` | Verified |
-| `Agent` + `APIRuntime` | Reporter, `investigator`, and numeric `verifier` subagent with provider fallback chain | Verified |
-| `Handoff` | Routes threshold breaches to specialized `investigator` agent | Verified |
-| `approval_callback` + TTL | Human confirmation gate before any public Telegram incident note | Verified |
-| Memory (`write_record`, `list`) | Stores each delivered morning report in the `agent:night-shift` scope and reads it back the next morning | Verified from 4 Dec; earlier calls used pre-0.1.25 signatures (field report item 11) |
-| `openminion doctor --json` | Polled hourly alongside RSS / DB / disk probes inside supervisor | Verified (with workarounds noted in field report) |
+| `@tool` & `@tool(dangerous=True)` | Six read-only signal/baseline/Portal/incident tools for `/ask` + `get_audit_inputs` for verifier + approval-gated `publish_incident_note` | Verified |
+| `Agent` + `APIRuntime` | Morning reporter, tool-enabled `/ask` assistant, `investigator`, and numeric `verifier` subagent with provider fallback chain | Verified |
+| Models (fallback + Portal) | OpenRouter primary/backup + Ollama + daily 4-model Cortensor Portal probe & side-by-side turn | Verified |
+| Sessions & `single-process` | Per-workflow session IDs (`morning-*`, `ask-*`, `inv-*`, `approve-*`) + `sessions timeline --json` | Verified |
+| `Handoff` (Delegation) | `build_coordinator_with_handoff` delegates threshold breaches to `investigator` in `draft_incident_note` | Verified |
+| Permissions (`approval_callback` + TTL) | Human confirmation gate (`night-shift incidents` / `approve` / `reject` + admin Telegram commands) with durable approval events | Verified |
+| Memory (`write_record`, `list`, `memctl`) | Stores each delivered morning report in `agent:night-shift`, reads it back next morning, runs daily `memctl consolidate` (upstream fix PR #982) | Verified |
+| Tasks (task entry) | Exercised on every turn; documented 1,024-char quote cap and freshness classifier interactions (#719, #726) | Verified |
+| Diagnostics (`openminion doctor --json`) | Polled hourly alongside RSS / SQLite / disk probes and 7-day snapshot payload pruning | Verified |
+| Skills (`SKILL.md`) | Intentionally not used — numeric rules are enforced in code (`grounding.py`, line check, verifier) | Documented |
 
 ## OpenMinion SDK workflow
 
@@ -47,6 +51,8 @@ cp .env.example .env
 pytest -v
 night-shift collect
 night-shift report --no-telegram --no-model
+night-shift ask --no-model "What is the current block time and active node count?"
+night-shift incidents
 night-shift status-page --out docs/status
 ```
 

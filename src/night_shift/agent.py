@@ -45,6 +45,7 @@ MORNING_INSTRUCTIONS = (
     "(optionally one or two more '- ' lines for other notable metrics)\n"
     "What changed since yesterday: <one sentence>\n"
     "Incidents: <one sentence>\n"
+    "Takeaway: <optional one concise analytical sentence comparing today with the rolling baseline, yesterday, or Portal health — using ONLY numbers provided>\n"
     # The placeholders name the stored keys: with "<blocks>" the model wrote
     # explorer.latest_block_height on the Chain line on 4 and 7 Dec (both numbers are stored).
     "The <...> placeholders name the exact metric keys to use; explorer.latest_block_height is not the block count. "
@@ -228,6 +229,7 @@ class MorningReportOutcome:
     template_used_because: str | None = None
     # OpenMinion freshness refusals seen on this report (first try, and the retry if it refused too).
     reporter_refusals: list[str] = field(default_factory=list)
+    memory_hint_read: str | None = None
 
 
 def extract_agent_telemetry(
@@ -327,14 +329,41 @@ def build_night_shift_tools(
     def query_last_morning_report() -> str:
         """Return the most recent morning report stored in SQLite."""
         report = get_last_report(target_db)
-        return json.dumps(report or {"status": "none"}, ensure_ascii=True)
+        if not report:
+            return json.dumps({"status": "none"})
+        # Only what the report says: /ask is public, and the row also holds the delivery chat id.
+        public = ("report_date", "created_at", "body", "grounding_ok", "delivered")
+        return json.dumps({k: report[k] for k in public}, ensure_ascii=True)
+
+    @tool(min_scope="READ_ONLY", idempotent=True)
+    def query_portal_probe_history(days: int = 7) -> str:
+        """Return recent daily Cortensor Portal probe measurements (per-model latency and grounding)."""
+        from night_shift.portal_probe import load_probe_history
+
+        return json.dumps(load_probe_history(config.runs_dir, days=max(1, min(days, 14))), ensure_ascii=True)
+
+    @tool(min_scope="READ_ONLY", idempotent=True)
+    def query_recent_incidents(limit: int = 10) -> str:
+        """Return recent anomaly incidents and their approval statuses from SQLite."""
+        return json.dumps(list_incidents(target_db)[: max(1, min(limit, 25))], ensure_ascii=True)
 
     return [
         collect_cortensor_signals,
         query_latest_metrics,
         query_metric_baseline,
         query_last_morning_report,
+        query_portal_probe_history,
+        query_recent_incidents,
     ]
+
+
+ASK_INSTRUCTIONS = (
+    "You are Night Shift, a concise Cortensor network operations assistant. "
+    "Call the read-only tools to inspect stored Cortensor metrics, rolling baselines, "
+    "recent morning reports, Portal probe results, and incident records before answering. "
+    "Answer in 2 to 5 short plain-text lines (no markdown fences) using ONLY numbers returned by the tools. "
+    "If a figure is not in the tool output, say it is not recorded rather than guessing."
+)
 
 
 def build_night_shift_agent(
@@ -345,8 +374,9 @@ def build_night_shift_agent(
     http_client: httpx.Client | None = None,
     session_id: str = "night-shift-daily",
     include_builtin_memory_tools: bool = False,
+    instructions: str = MORNING_INSTRUCTIONS,
 ) -> Agent[str, str]:
-    """Instantiate the primary OpenMinion monitoring agent."""
+    """Instantiate the primary OpenMinion monitoring agent with its read-only tools."""
     tools = build_night_shift_tools(
         config, db_path=db_path, http_client=http_client
     )
@@ -356,9 +386,197 @@ def build_night_shift_agent(
         name="night-shift",
         agent_id="night-shift",
         session_id=session_id,
-        instructions=MORNING_INSTRUCTIONS,
+        instructions=instructions,
         tools=tools,
         runtime=runtime,
+    )
+
+
+@dataclass(frozen=True)
+class AskOutcome:
+    question: str
+    answer: str
+    used_model: bool
+    grounding: GroundingResult
+    session_id: str
+    run_id: str | None = None
+    telemetry: AgentTurnTelemetry | None = None
+    error: str | None = None
+    timeline_excerpt: dict[str, Any] | None = None
+
+
+def _format_offline_ask_summary(
+    db_path: Path,
+    runs_dir: Path,
+) -> str:
+    """Deterministic grounded snapshot summary used when --no-model or fallback is needed."""
+    latest = get_latest_metrics(db_path)
+    flat = {k: float(v["value"]) for k, v in latest.items()}
+    if not flat:
+        return "No stored Cortensor metrics yet. Run `night-shift collect` first."
+    lines = ["Stored Cortensor snapshot:"]
+    if "explorer.total_blocks" in flat and "explorer.transactions_today" in flat:
+        lines.append(
+            f"- Chain: {int(flat['explorer.total_blocks'])} blocks, "
+            f"{int(flat['explorer.transactions_today'])} tx today."
+        )
+    if "explorer.average_block_time_ms" in flat:
+        lines.append(f"- Block time: {round(flat['explorer.average_block_time_ms'] / 1000.0, 2):g}s avg.")
+    if "dashboard.active_nodes_5m" in flat and "dashboard.total_nodes_registered" in flat:
+        lines.append(
+            f"- Nodes: {int(flat['dashboard.active_nodes_5m'])} active / "
+            f"{int(flat['dashboard.total_nodes_registered'])} registered."
+        )
+    from night_shift.portal_probe import load_probe_history
+
+    probe = load_probe_history(runs_dir, days=7)
+    if probe.get("requests_sent"):
+        lines.append(f"- Portal probes (7d): {int(probe['requests_sent'])} requests logged.")
+    incs = list_incidents(db_path)
+    pending = sum(1 for i in incs if i.get("status") == "pending_approval")
+    lines.append(f"- Incidents: {len(incs)} total, {pending} pending approval.")
+    return "\n".join(lines)
+
+
+def answer_operator_question(
+    question: str,
+    *,
+    config: NightShiftConfig,
+    db_path: Path | None = None,
+    runtime: APIRuntime | None = None,
+    home_root: Path | None = None,
+    use_fallback_chain: bool = False,
+    http_client: httpx.Client | None = None,
+) -> AskOutcome:
+    """Answer an operator question using the OpenMinion tool-enabled Night Shift agent with grounding verification."""
+    clean_q = question.strip()
+    target_db = db_path or config.db_path
+    init_db(target_db)
+    rt_root = home_root or target_db.parent.parent
+    session_id = f"ask-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}"
+
+    latest = get_latest_metrics(target_db)
+    flat_metrics = {k: float(v["value"]) for k, v in latest.items()}
+    extra_values: list[float] = []
+    for key in (
+        "dashboard.active_nodes_5m",
+        "explorer.average_block_time_ms",
+        "explorer.transactions_today",
+        "portal.tracked_sessions",
+    ):
+        b = compute_metric_baseline(target_db, key)
+        if b is not None:
+            extra_values.extend([b["count"], b["mean"], b["min"], b["max"], b["stddev"]])
+    from night_shift.portal_probe import load_probe_history
+
+    probe_hist = load_probe_history(config.runs_dir, days=7)
+    extra_values.extend(numbers_in(json.dumps(probe_hist, ensure_ascii=True)))
+    last_rep = get_last_report(target_db)
+    if last_rep:
+        extra_values.extend(numbers_in(str(last_rep.get("body") or "")))
+    incs = list_incidents(target_db)[:10]
+    extra_values.append(float(len(incs)))
+    for inc in incs:
+        extra_values.extend(numbers_in(str(inc.get("summary") or "")))
+    extra_values.extend([7.0, 24.0])
+
+    prompt = (
+        f"Answer this operator question about the stored Cortensor network data (use the read-only tools first, "
+        f"do not browse the web or invent numbers):\n{clean_q}"
+    )
+
+    used_model = False
+    answer = ""
+    run_id: str | None = None
+    telemetry: AgentTurnTelemetry | None = None
+    err_txt: str | None = None
+    active_runtime = runtime
+    owned_runtime: APIRuntime | None = None
+    timeline_excerpt: dict[str, Any] | None = None
+
+    def _run_ask(rt: APIRuntime, prov_name: str, mod_name: str) -> tuple[str, str | None, AgentTurnTelemetry]:
+        t0 = time.perf_counter()
+        agent = build_night_shift_agent(
+            config,
+            runtime=rt,
+            db_path=target_db,
+            http_client=http_client,
+            session_id=session_id,
+            instructions=ASK_INSTRUCTIONS,
+        )
+        res = agent.run(prompt, session_id=session_id, timeout_seconds=90.0)
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        tel = extract_agent_telemetry(res, latency_ms=elapsed_ms, provider=prov_name, model=mod_name)
+        return _unwrap_agent_text(res.text), res.run_id, tel
+
+    try:
+        if runtime is not None:
+            prov, mod = config.active_openminion_provider_and_model()
+            try:
+                answer, run_id, telemetry = _run_ask(runtime, config.provider, mod)
+                used_model = True
+            except Exception as exc:
+                capture_handled(exc, "agent.py:answer_operator_question")
+                err_txt = f"{type(exc).__name__}: {exc}"
+        elif use_fallback_chain:
+            for prov, mod in config.build_provider_fallback_chain():
+                sub_cfg = config.with_provider(prov, model=mod)
+                cfg_path = sub_cfg.write_openminion_config(home_root=rt_root)
+                rt: APIRuntime | None = None
+                try:
+                    rt = APIRuntime.from_config_path(str(cfg_path), home_root=rt_root)
+                    answer, run_id, telemetry = _run_ask(rt, prov, mod)
+                    used_model = True
+                    owned_runtime = rt
+                    active_runtime = rt
+                    break
+                except Exception as exc:
+                    capture_handled(exc, "agent.py:answer_operator_question_chain")
+                    if rt is not None:
+                        rt.close()
+                    err_txt = f"{type(exc).__name__}: {exc}"
+
+        if (
+            not answer
+            or is_openminion_freshness_refusal(answer)
+            or OPENMINION_CLARIFY_MARK in answer.lower()
+            or "closure judgment unavailable" in answer.lower()
+            or "turn marked unverified" in answer.lower()
+        ):
+            used_model = False
+            answer = _format_offline_ask_summary(target_db, config.runs_dir)
+
+        grounding = verify_report_grounding(answer, flat_metrics, extra_values=extra_values)
+        if used_model and not grounding.ok:
+            err_txt = f"ungrounded_numbers={grounding.ungrounded_numbers[:5]}"
+            used_model = False
+            answer = _format_offline_ask_summary(target_db, config.runs_dir)
+            grounding = verify_report_grounding(answer, flat_metrics, extra_values=extra_values)
+
+        if active_runtime is not None and used_model:
+            timeline_excerpt = capture_and_store_session_timeline(
+                config,
+                db_path=target_db,
+                session_id=session_id,
+                workflow="operator_ask",
+                home_root=rt_root,
+                reference_id=clean_q[:80],
+                runtime=active_runtime,
+            )
+    finally:
+        if owned_runtime is not None:
+            owned_runtime.close()
+
+    return AskOutcome(
+        question=clean_q,
+        answer=answer,
+        used_model=used_model,
+        grounding=grounding,
+        session_id=session_id,
+        run_id=run_id,
+        telemetry=telemetry,
+        error=err_txt,
+        timeline_excerpt=timeline_excerpt,
     )
 
 
@@ -590,6 +808,15 @@ def apply_fixed_lines(text: str, portal_line: str | None, yesterday_line: str, i
             and _SCI_NOTATION.search(r)
         )
     ]
+    takeaway_line: str | None = None
+    without_takeaway: list[str] = []
+    for r in rows:
+        if r.strip().startswith("Takeaway:"):
+            if takeaway_line is None:
+                takeaway_line = r.strip()
+            continue
+        without_takeaway.append(r)
+    rows = without_takeaway
     # The instructions allow one or two optional metric lines. On 13 Dec 2026 the model added three
     # (gas price, node versions, total transactions); seven metric lines failed the layout check and
     # the deterministic report went out. Optional lines beyond the first two are dropped.
@@ -605,6 +832,8 @@ def apply_fixed_lines(text: str, portal_line: str | None, yesterday_line: str, i
     while rows and not rows[-1].strip():
         rows.pop()
     tail = [yesterday_line, incidents_line]
+    if takeaway_line:
+        tail.append(takeaway_line)
     if rows and rows[-1].strip().startswith("Status:"):
         rows[-1:-1] = tail
     else:
@@ -647,14 +876,16 @@ def format_grounded_fallback_report(
 
 def is_phone_report_format(text: str, report_date: str) -> bool:
     """True when a report has the fixed Telegram layout: title with date, '- ' metric lines,
-    then the 'What changed since yesterday:' and 'Incidents:' lines (optional 'Status:' last)."""
+    then the 'What changed since yesterday:' and 'Incidents:' lines (optional 'Takeaway:' and 'Status:' last)."""
     lines = [ln.strip() for ln in text.strip().splitlines() if ln.strip()]
-    if not 5 <= len(lines) <= 10:
+    if not 5 <= len(lines) <= 11:
         return False
     if not (lines[0].startswith("Cortensor Night Shift") and report_date in lines[0]):
         return False
     body = lines[1:]
     if body and body[-1].startswith("Status:"):
+        body = body[:-1]
+    if body and body[-1].startswith("Takeaway:"):
         body = body[:-1]
     if len(body) < 4 or not body[-2].startswith("What changed since yesterday:") or not body[-1].startswith("Incidents:"):
         return False
@@ -737,12 +968,14 @@ def verify_morning_report_with_subagent(
         ),
     )
     prompt = VERIFIER_REQUEST
+    t0 = time.perf_counter()
     try:
         res = verifier.run(prompt, session_id=f"{session_id}-verifier", timeout_seconds=90.0)
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
         reply = _unwrap_agent_text(res.text)
-        stats = getattr(res, "stats", None) or {}
-        toks = int(stats.get("total_tokens") or 0) if isinstance(stats, dict) else 0
-        calls = int(stats.get("llm_calls_count") or 1) if isinstance(stats, dict) else 1
+        v_tel = extract_agent_telemetry(res, latency_ms=elapsed_ms, provider="verifier", model="verifier")
+        toks = v_tel.tokens
+        calls = v_tel.llm_calls_count
     except Exception as exc:
         capture_handled(exc, "agent.py:447")
         return VerifierOutcome(
@@ -968,19 +1201,23 @@ def generate_morning_report(
     extra_values.append(float(INCIDENT_LOOKBACK_HOURS))
 
     last_rep = get_last_report(target_db)
-    mem_hint = read_previous_memory_summary(runtime)
-    prompt = (
-        report_prompt_opening(report_date, config.timezone)
-        + f"Stored Cortensor metrics:\n{json.dumps(prompt_metrics(flat_metrics), indent=2, sort_keys=True)}\n"
-        f"Rolling baselines:\n{json.dumps(baselines_summary, indent=2, sort_keys=True)}\n"
-        f"Delta hint: {yesterday_line}\n"
-        f"Incidents hint: {incidents_line}\n"
-        f"{('Portal line (copy it word for word): ' + p_line + chr(10)) if p_line else ''}"
-        f"Previous report date: {last_rep['report_date'] if last_rep else 'none'}.\n"
-        + (f"Memory continuity hint: {mem_hint}\n" if mem_hint else "")
-        + (f"Public status URL: {config.public_status_url}\n" if config.public_status_url else "")
-        + "Write 7 to 9 concise phone-friendly lines in the layout above, using ONLY numbers above."
-    )
+    mem_hint: str | None = read_previous_memory_summary(runtime)
+
+    def _build_prompt(hint: str | None) -> str:
+        return (
+            report_prompt_opening(report_date, config.timezone)
+            + f"Stored Cortensor metrics:\n{json.dumps(prompt_metrics(flat_metrics), indent=2, sort_keys=True)}\n"
+            f"Rolling baselines:\n{json.dumps(baselines_summary, indent=2, sort_keys=True)}\n"
+            f"Delta hint: {yesterday_line}\n"
+            f"Incidents hint: {incidents_line}\n"
+            f"{('Portal line (copy it word for word): ' + p_line + chr(10)) if p_line else ''}"
+            f"Previous report date: {last_rep['report_date'] if last_rep else 'none'}.\n"
+            + (f"Memory continuity hint: {hint}\n" if hint else "")
+            + (f"Public status URL: {config.public_status_url}\n" if config.public_status_url else "")
+            + "Write 7 to 9 concise phone-friendly lines in the layout above, using ONLY numbers above."
+        )
+
+    prompt = _build_prompt(mem_hint)
 
     session_id = f"morning-{report_date}"
     run_id: str | None = None
@@ -996,6 +1233,12 @@ def generate_morning_report(
     def _run_on_runtime(
         rt: APIRuntime, prov_name: str, mod_name: str, sid: str | None = None
     ) -> tuple[str, str | None, AgentTurnTelemetry]:
+        nonlocal mem_hint, prompt
+        if mem_hint is None:
+            recalled = read_previous_memory_summary(rt)
+            if recalled:
+                mem_hint = recalled
+                prompt = _build_prompt(mem_hint)
         t0 = time.perf_counter()
         turn_sid = sid or session_id
         agent = Agent(
@@ -1273,6 +1516,7 @@ def generate_morning_report(
                 "reporter_refusals": reporter_refusals,
                 "portal_comparison": portal_cmp.__dict__ if portal_cmp else None,
                 "timeline_closure": timeline_excerpt.get("turn_closure") if timeline_excerpt else None,
+                "memory_hint_read": mem_hint,
             },
             delivered=bool(delivery and delivery.ok),
             delivery_target=config.telegram_chat_id if (delivery and delivery.ok) else None,
@@ -1306,6 +1550,7 @@ def generate_morning_report(
         timeline_excerpt=timeline_excerpt,
         template_used_because=format_fallback,
         reporter_refusals=reporter_refusals,
+        memory_hint_read=mem_hint,
     )
 
 
