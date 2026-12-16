@@ -1,20 +1,20 @@
 {
-  "generated_at": "2026-12-16T11:07:38.891150+00:00",
+  "generated_at": "2026-12-16T12:07:19.184253+00:00",
   "unattended": {
     "running_since": "2026-12-03T06:37:27.507025+00:00",
-    "running_hours": 316.5,
+    "running_hours": 317.5,
     "hands_off_since": "2026-12-16T09:22:27.415813+00:00",
-    "hands_off_hours": 1.8,
-    "collection_cycles": 1266,
+    "hands_off_hours": 2.7,
+    "collection_cycles": 1270,
     "automatic_restarts": 0,
-    "last_collection_at": "2026-12-16T10:59:11.443061+00:00",
-    "last_collection_age_seconds": 507,
+    "last_collection_at": "2026-12-16T12:03:19.628962+00:00",
+    "last_collection_age_seconds": 240,
     "stale": false
   },
   "uptime_pct": 99.99,
-  "collections_ok": 7597,
+  "collections_ok": 7621,
   "collections_failed": 1,
-  "avg_collector_latency_ms": 271.67,
+  "avg_collector_latency_ms": 271.49,
   "avg_provider_turn_ms": 8859.46,
   "provider_fallback_switches": 0,
   "portal_requests_served_this_week": 35,
@@ -22,13 +22,13 @@
   "restarts": 2,
   "process_starts": 31,
   "heartbeat": {
-    "ts": "2026-12-16T10:59:11.443061+00:00",
+    "ts": "2026-12-16T12:03:19.628962+00:00",
     "pid": 546481,
     "run_date": "2026-12-16",
-    "cycle": 1266,
+    "cycle": 1270,
     "collect_ok": true,
     "consecutive_failures": 0,
-    "process_rss_mb": 144.27,
+    "process_rss_mb": 150.82,
     "sqlite_db_bytes": 178421760,
     "last_report_date": "2026-12-16",
     "provider_switches": 0,
@@ -91,7 +91,7 @@
     },
     {
       "date": "2026-12-16",
-      "collections_ok": 252,
+      "collections_ok": 276,
       "collections_failed": 0,
       "restarts": 0,
       "starts": 4,
@@ -246,6 +246,414 @@
     "error": null
   },
   "recent_timelines": [
+    {
+      "ok": true,
+      "session_id": "ask-20261216112207",
+      "workflow": "operator_ask",
+      "reference_id": "Was there any incident this week?",
+      "captured_at": "2026-12-16T11:22:13.975950+00:00",
+      "event_count": 11,
+      "shown_count": 11,
+      "tool_calls": [],
+      "outcomes": [
+        {
+          "seq": 8,
+          "timestamp": "2026-12-16 11:22:13",
+          "event_type": "turn.outcome",
+          "summary": "turn.outcome",
+          "status": "turn.outcome"
+        },
+        {
+          "seq": 9,
+          "timestamp": "2026-12-16 11:22:13",
+          "event_type": "memory.capture.result",
+          "summary": "memory.capture.result",
+          "status": "memory.capture.result"
+        },
+        {
+          "seq": 11,
+          "timestamp": "2026-12-16 11:22:13",
+          "event_type": "run.completed",
+          "summary": "run.completed",
+          "status": "run.completed"
+        }
+      ],
+      "turn_closure": "run.completed",
+      "entries": [
+        {
+          "seq": 1,
+          "timestamp": "2026-12-16 11:22:08",
+          "kind": "event",
+          "actor": "",
+          "event_type": "thread.decision",
+          "summary": "thread.decision",
+          "status": ""
+        },
+        {
+          "seq": 2,
+          "timestamp": "2026-12-16 11:22:09",
+          "kind": "event",
+          "actor": "",
+          "event_type": "session.context.budget",
+          "summary": "session.context.budget",
+          "status": ""
+        },
+        {
+          "seq": 3,
+          "timestamp": "2026-12-16 11:22:09",
+          "kind": "event",
+          "actor": "",
+          "event_type": "memory.context.built",
+          "summary": "memory.context.built",
+          "status": ""
+        },
+        {
+          "seq": 4,
+          "timestamp": "2026-12-16 11:22:09",
+          "kind": "event",
+          "actor": "",
+          "event_type": "knowledge_graph.source.resolved",
+          "summary": "knowledge_graph.source.resolved",
+          "status": ""
+        },
+        {
+          "seq": 5,
+          "timestamp": "2026-12-16 11:22:09",
+          "kind": "event",
+          "actor": "",
+          "event_type": "knowledge_graph.query.started",
+          "summary": "knowledge_graph.query.started",
+          "status": ""
+        },
+        {
+          "seq": 6,
+          "timestamp": "2026-12-16 11:22:09",
+          "kind": "event",
+          "actor": "",
+          "event_type": "knowledge_graph.query.completed",
+          "summary": "knowledge_graph.query.completed",
+          "status": ""
+        },
+        {
+          "seq": 7,
+          "timestamp": "2026-12-16 11:22:09",
+          "kind": "message",
+          "actor": "user",
+          "event_type": "message.inbound",
+          "summary": "Summarise this stored snapshot (collected by Night Shift, dated 2026-12-16 11:22 UTC; everything needed is below, no lookup). [active-nodes] Active nodes now...",
+          "status": ""
+        },
+        {
+          "seq": 8,
+          "timestamp": "2026-12-16 11:22:13",
+          "kind": "event",
+          "actor": "",
+          "event_type": "turn.outcome",
+          "summary": "turn.outcome",
+          "status": ""
+        },
+        {
+          "seq": 9,
+          "timestamp": "2026-12-16 11:22:13",
+          "kind": "event",
+          "actor": "",
+          "event_type": "memory.capture.result",
+          "summary": "memory.capture.result",
+          "status": ""
+        },
+        {
+          "seq": 10,
+          "timestamp": "2026-12-16 11:22:13",
+          "kind": "message",
+          "actor": "assistant",
+          "event_type": "message.outbound",
+          "summary": "night-shift: incidents",
+          "status": ""
+        },
+        {
+          "seq": 11,
+          "timestamp": "2026-12-16 11:22:13",
+          "kind": "event",
+          "actor": "",
+          "event_type": "run.completed",
+          "summary": "run.completed",
+          "status": ""
+        }
+      ],
+      "error": null
+    },
+    {
+      "ok": true,
+      "session_id": "ask-20261216112154",
+      "workflow": "operator_ask",
+      "reference_id": "Is the current block time unusual compared with the recent average?",
+      "captured_at": "2026-12-16T11:22:01.710844+00:00",
+      "event_count": 11,
+      "shown_count": 11,
+      "tool_calls": [],
+      "outcomes": [
+        {
+          "seq": 8,
+          "timestamp": "2026-12-16 11:22:01",
+          "event_type": "turn.outcome",
+          "summary": "turn.outcome",
+          "status": "turn.outcome"
+        },
+        {
+          "seq": 9,
+          "timestamp": "2026-12-16 11:22:01",
+          "event_type": "memory.capture.result",
+          "summary": "memory.capture.result",
+          "status": "memory.capture.result"
+        },
+        {
+          "seq": 11,
+          "timestamp": "2026-12-16 11:22:01",
+          "event_type": "run.completed",
+          "summary": "run.completed",
+          "status": "run.completed"
+        }
+      ],
+      "turn_closure": "run.completed",
+      "entries": [
+        {
+          "seq": 1,
+          "timestamp": "2026-12-16 11:21:56",
+          "kind": "event",
+          "actor": "",
+          "event_type": "thread.decision",
+          "summary": "thread.decision",
+          "status": ""
+        },
+        {
+          "seq": 2,
+          "timestamp": "2026-12-16 11:21:56",
+          "kind": "event",
+          "actor": "",
+          "event_type": "session.context.budget",
+          "summary": "session.context.budget",
+          "status": ""
+        },
+        {
+          "seq": 3,
+          "timestamp": "2026-12-16 11:21:56",
+          "kind": "event",
+          "actor": "",
+          "event_type": "memory.context.built",
+          "summary": "memory.context.built",
+          "status": ""
+        },
+        {
+          "seq": 4,
+          "timestamp": "2026-12-16 11:21:56",
+          "kind": "event",
+          "actor": "",
+          "event_type": "knowledge_graph.source.resolved",
+          "summary": "knowledge_graph.source.resolved",
+          "status": ""
+        },
+        {
+          "seq": 5,
+          "timestamp": "2026-12-16 11:21:56",
+          "kind": "event",
+          "actor": "",
+          "event_type": "knowledge_graph.query.started",
+          "summary": "knowledge_graph.query.started",
+          "status": ""
+        },
+        {
+          "seq": 6,
+          "timestamp": "2026-12-16 11:21:56",
+          "kind": "event",
+          "actor": "",
+          "event_type": "knowledge_graph.query.completed",
+          "summary": "knowledge_graph.query.completed",
+          "status": ""
+        },
+        {
+          "seq": 7,
+          "timestamp": "2026-12-16 11:21:56",
+          "kind": "message",
+          "actor": "user",
+          "event_type": "message.inbound",
+          "summary": "Summarise this stored snapshot (collected by Night Shift, dated 2026-12-16 11:21 UTC; everything needed is below, no lookup). [active-nodes] Active nodes now...",
+          "status": ""
+        },
+        {
+          "seq": 8,
+          "timestamp": "2026-12-16 11:22:01",
+          "kind": "event",
+          "actor": "",
+          "event_type": "turn.outcome",
+          "summary": "turn.outcome",
+          "status": ""
+        },
+        {
+          "seq": 9,
+          "timestamp": "2026-12-16 11:22:01",
+          "kind": "event",
+          "actor": "",
+          "event_type": "memory.capture.result",
+          "summary": "memory.capture.result",
+          "status": ""
+        },
+        {
+          "seq": 10,
+          "timestamp": "2026-12-16 11:22:01",
+          "kind": "message",
+          "actor": "assistant",
+          "event_type": "message.outbound",
+          "summary": "night-shift: The current block time is 3.25 s, which is faster than the recent average of 5.26 s. The lowest recorded block time was 2.75 s.",
+          "status": ""
+        },
+        {
+          "seq": 11,
+          "timestamp": "2026-12-16 11:22:01",
+          "kind": "event",
+          "actor": "",
+          "event_type": "run.completed",
+          "summary": "run.completed",
+          "status": ""
+        }
+      ],
+      "error": null
+    },
+    {
+      "ok": true,
+      "session_id": "ask-20261216112135",
+      "workflow": "operator_ask",
+      "reference_id": "How many nodes are active now and how many Portal models answered the last daily",
+      "captured_at": "2026-12-16T11:21:48.684629+00:00",
+      "event_count": 11,
+      "shown_count": 11,
+      "tool_calls": [],
+      "outcomes": [
+        {
+          "seq": 8,
+          "timestamp": "2026-12-16 11:21:48",
+          "event_type": "turn.outcome",
+          "summary": "turn.outcome",
+          "status": "turn.outcome"
+        },
+        {
+          "seq": 9,
+          "timestamp": "2026-12-16 11:21:48",
+          "event_type": "memory.capture.result",
+          "summary": "memory.capture.result",
+          "status": "memory.capture.result"
+        },
+        {
+          "seq": 11,
+          "timestamp": "2026-12-16 11:21:48",
+          "event_type": "run.completed",
+          "summary": "run.completed",
+          "status": "run.completed"
+        }
+      ],
+      "turn_closure": "run.completed",
+      "entries": [
+        {
+          "seq": 1,
+          "timestamp": "2026-12-16 11:21:37",
+          "kind": "event",
+          "actor": "",
+          "event_type": "thread.decision",
+          "summary": "thread.decision",
+          "status": ""
+        },
+        {
+          "seq": 2,
+          "timestamp": "2026-12-16 11:21:37",
+          "kind": "event",
+          "actor": "",
+          "event_type": "session.context.budget",
+          "summary": "session.context.budget",
+          "status": ""
+        },
+        {
+          "seq": 3,
+          "timestamp": "2026-12-16 11:21:37",
+          "kind": "event",
+          "actor": "",
+          "event_type": "memory.context.built",
+          "summary": "memory.context.built",
+          "status": ""
+        },
+        {
+          "seq": 4,
+          "timestamp": "2026-12-16 11:21:37",
+          "kind": "event",
+          "actor": "",
+          "event_type": "knowledge_graph.source.resolved",
+          "summary": "knowledge_graph.source.resolved",
+          "status": ""
+        },
+        {
+          "seq": 5,
+          "timestamp": "2026-12-16 11:21:38",
+          "kind": "event",
+          "actor": "",
+          "event_type": "knowledge_graph.query.started",
+          "summary": "knowledge_graph.query.started",
+          "status": ""
+        },
+        {
+          "seq": 6,
+          "timestamp": "2026-12-16 11:21:38",
+          "kind": "event",
+          "actor": "",
+          "event_type": "knowledge_graph.query.completed",
+          "summary": "knowledge_graph.query.completed",
+          "status": ""
+        },
+        {
+          "seq": 7,
+          "timestamp": "2026-12-16 11:21:38",
+          "kind": "message",
+          "actor": "user",
+          "event_type": "message.inbound",
+          "summary": "Summarise this stored snapshot (collected by Night Shift, dated 2026-12-16 11:21 UTC; everything needed is below, no lookup). [active-nodes] Active nodes now...",
+          "status": ""
+        },
+        {
+          "seq": 8,
+          "timestamp": "2026-12-16 11:21:48",
+          "kind": "event",
+          "actor": "",
+          "event_type": "turn.outcome",
+          "summary": "turn.outcome",
+          "status": ""
+        },
+        {
+          "seq": 9,
+          "timestamp": "2026-12-16 11:21:48",
+          "kind": "event",
+          "actor": "",
+          "event_type": "memory.capture.result",
+          "summary": "memory.capture.result",
+          "status": ""
+        },
+        {
+          "seq": 10,
+          "timestamp": "2026-12-16 11:21:48",
+          "kind": "message",
+          "actor": "assistant",
+          "event_type": "message.outbound",
+          "summary": "night-shift: [active-nodes], [portal-probe-latest]",
+          "status": ""
+        },
+        {
+          "seq": 11,
+          "timestamp": "2026-12-16 11:21:48",
+          "kind": "event",
+          "actor": "",
+          "event_type": "run.completed",
+          "summary": "run.completed",
+          "status": ""
+        }
+      ],
+      "error": null
+    },
     {
       "ok": true,
       "session_id": "morning-2026-12-16",
@@ -509,414 +917,6 @@
         {
           "seq": 11,
           "timestamp": "2026-12-16 03:44:59",
-          "kind": "event",
-          "actor": "",
-          "event_type": "run.completed",
-          "summary": "run.completed",
-          "status": ""
-        }
-      ],
-      "error": null
-    },
-    {
-      "ok": true,
-      "session_id": "ask-20261216033611-retry",
-      "workflow": "operator_ask",
-      "reference_id": "Which Portal models have been failing this week?",
-      "captured_at": "2026-12-16T03:36:24.823352+00:00",
-      "event_count": 11,
-      "shown_count": 11,
-      "tool_calls": [],
-      "outcomes": [
-        {
-          "seq": 8,
-          "timestamp": "2026-12-16 03:36:24",
-          "event_type": "turn.outcome",
-          "summary": "turn.outcome",
-          "status": "turn.outcome"
-        },
-        {
-          "seq": 9,
-          "timestamp": "2026-12-16 03:36:24",
-          "event_type": "memory.capture.result",
-          "summary": "memory.capture.result",
-          "status": "memory.capture.result"
-        },
-        {
-          "seq": 11,
-          "timestamp": "2026-12-16 03:36:24",
-          "event_type": "run.completed",
-          "summary": "run.completed",
-          "status": "run.completed"
-        }
-      ],
-      "turn_closure": "run.completed",
-      "entries": [
-        {
-          "seq": 1,
-          "timestamp": "2026-12-16 03:36:18",
-          "kind": "event",
-          "actor": "",
-          "event_type": "thread.decision",
-          "summary": "thread.decision",
-          "status": ""
-        },
-        {
-          "seq": 2,
-          "timestamp": "2026-12-16 03:36:18",
-          "kind": "event",
-          "actor": "",
-          "event_type": "session.context.budget",
-          "summary": "session.context.budget",
-          "status": ""
-        },
-        {
-          "seq": 3,
-          "timestamp": "2026-12-16 03:36:18",
-          "kind": "event",
-          "actor": "",
-          "event_type": "memory.context.built",
-          "summary": "memory.context.built",
-          "status": ""
-        },
-        {
-          "seq": 4,
-          "timestamp": "2026-12-16 03:36:18",
-          "kind": "event",
-          "actor": "",
-          "event_type": "knowledge_graph.source.resolved",
-          "summary": "knowledge_graph.source.resolved",
-          "status": ""
-        },
-        {
-          "seq": 5,
-          "timestamp": "2026-12-16 03:36:18",
-          "kind": "event",
-          "actor": "",
-          "event_type": "knowledge_graph.query.started",
-          "summary": "knowledge_graph.query.started",
-          "status": ""
-        },
-        {
-          "seq": 6,
-          "timestamp": "2026-12-16 03:36:18",
-          "kind": "event",
-          "actor": "",
-          "event_type": "knowledge_graph.query.completed",
-          "summary": "knowledge_graph.query.completed",
-          "status": ""
-        },
-        {
-          "seq": 7,
-          "timestamp": "2026-12-16 03:36:19",
-          "kind": "message",
-          "actor": "user",
-          "event_type": "message.inbound",
-          "summary": "Summarise this stored snapshot (collected by Night Shift, dated 2026-12-16 03:36 UTC; everything needed is below, no lookup). [active-nodes] Active nodes now...",
-          "status": ""
-        },
-        {
-          "seq": 8,
-          "timestamp": "2026-12-16 03:36:24",
-          "kind": "event",
-          "actor": "",
-          "event_type": "turn.outcome",
-          "summary": "turn.outcome",
-          "status": ""
-        },
-        {
-          "seq": 9,
-          "timestamp": "2026-12-16 03:36:24",
-          "kind": "event",
-          "actor": "",
-          "event_type": "memory.capture.result",
-          "summary": "memory.capture.result",
-          "status": ""
-        },
-        {
-          "seq": 10,
-          "timestamp": "2026-12-16 03:36:24",
-          "kind": "message",
-          "actor": "assistant",
-          "event_type": "message.outbound",
-          "summary": "night-shift: The Portal models that have been failing this week are: * oss-120b: Consistently failing with HTTP 502 errors. * qwen: Consistently failing with...",
-          "status": ""
-        },
-        {
-          "seq": 11,
-          "timestamp": "2026-12-16 03:36:24",
-          "kind": "event",
-          "actor": "",
-          "event_type": "run.completed",
-          "summary": "run.completed",
-          "status": ""
-        }
-      ],
-      "error": null
-    },
-    {
-      "ok": true,
-      "session_id": "ask-20261216033534",
-      "workflow": "operator_ask",
-      "reference_id": "Which Portal models have been failing this week?",
-      "captured_at": "2026-12-16T03:35:44.619185+00:00",
-      "event_count": 11,
-      "shown_count": 11,
-      "tool_calls": [],
-      "outcomes": [
-        {
-          "seq": 8,
-          "timestamp": "2026-12-16 03:35:44",
-          "event_type": "turn.outcome",
-          "summary": "turn.outcome",
-          "status": "turn.outcome"
-        },
-        {
-          "seq": 9,
-          "timestamp": "2026-12-16 03:35:44",
-          "event_type": "memory.capture.result",
-          "summary": "memory.capture.result",
-          "status": "memory.capture.result"
-        },
-        {
-          "seq": 11,
-          "timestamp": "2026-12-16 03:35:44",
-          "event_type": "run.completed",
-          "summary": "run.completed",
-          "status": "run.completed"
-        }
-      ],
-      "turn_closure": "run.completed",
-      "entries": [
-        {
-          "seq": 1,
-          "timestamp": "2026-12-16 03:35:34",
-          "kind": "event",
-          "actor": "",
-          "event_type": "thread.decision",
-          "summary": "thread.decision",
-          "status": ""
-        },
-        {
-          "seq": 2,
-          "timestamp": "2026-12-16 03:35:34",
-          "kind": "event",
-          "actor": "",
-          "event_type": "session.context.budget",
-          "summary": "session.context.budget",
-          "status": ""
-        },
-        {
-          "seq": 3,
-          "timestamp": "2026-12-16 03:35:35",
-          "kind": "event",
-          "actor": "",
-          "event_type": "memory.context.built",
-          "summary": "memory.context.built",
-          "status": ""
-        },
-        {
-          "seq": 4,
-          "timestamp": "2026-12-16 03:35:35",
-          "kind": "event",
-          "actor": "",
-          "event_type": "knowledge_graph.source.resolved",
-          "summary": "knowledge_graph.source.resolved",
-          "status": ""
-        },
-        {
-          "seq": 5,
-          "timestamp": "2026-12-16 03:35:35",
-          "kind": "event",
-          "actor": "",
-          "event_type": "knowledge_graph.query.started",
-          "summary": "knowledge_graph.query.started",
-          "status": ""
-        },
-        {
-          "seq": 6,
-          "timestamp": "2026-12-16 03:35:35",
-          "kind": "event",
-          "actor": "",
-          "event_type": "knowledge_graph.query.completed",
-          "summary": "knowledge_graph.query.completed",
-          "status": ""
-        },
-        {
-          "seq": 7,
-          "timestamp": "2026-12-16 03:35:35",
-          "kind": "message",
-          "actor": "user",
-          "event_type": "message.inbound",
-          "summary": "Summarise this stored snapshot (collected by Night Shift, dated 2026-12-16 03:35 UTC; everything needed is below, no lookup). [active-nodes] Active nodes now...",
-          "status": ""
-        },
-        {
-          "seq": 8,
-          "timestamp": "2026-12-16 03:35:44",
-          "kind": "event",
-          "actor": "",
-          "event_type": "turn.outcome",
-          "summary": "turn.outcome",
-          "status": ""
-        },
-        {
-          "seq": 9,
-          "timestamp": "2026-12-16 03:35:44",
-          "kind": "event",
-          "actor": "",
-          "event_type": "memory.capture.result",
-          "summary": "memory.capture.result",
-          "status": ""
-        },
-        {
-          "seq": 10,
-          "timestamp": "2026-12-16 03:35:44",
-          "kind": "message",
-          "actor": "assistant",
-          "event_type": "message.outbound",
-          "summary": "night-shift: The Portal models that have been failing this week are: * **gemma4**: Failed on 2 days due to empty answer or timeout. * **oss-120b**: Failed on...",
-          "status": ""
-        },
-        {
-          "seq": 11,
-          "timestamp": "2026-12-16 03:35:44",
-          "kind": "event",
-          "actor": "",
-          "event_type": "run.completed",
-          "summary": "run.completed",
-          "status": ""
-        }
-      ],
-      "error": null
-    },
-    {
-      "ok": true,
-      "session_id": "ask-20261216032849",
-      "workflow": "operator_ask",
-      "reference_id": "hello",
-      "captured_at": "2026-12-16T03:28:58.909175+00:00",
-      "event_count": 11,
-      "shown_count": 11,
-      "tool_calls": [],
-      "outcomes": [
-        {
-          "seq": 8,
-          "timestamp": "2026-12-16 03:28:58",
-          "event_type": "turn.outcome",
-          "summary": "turn.outcome",
-          "status": "turn.outcome"
-        },
-        {
-          "seq": 9,
-          "timestamp": "2026-12-16 03:28:58",
-          "event_type": "memory.capture.result",
-          "summary": "memory.capture.result",
-          "status": "memory.capture.result"
-        },
-        {
-          "seq": 11,
-          "timestamp": "2026-12-16 03:28:58",
-          "event_type": "run.completed",
-          "summary": "run.completed",
-          "status": "run.completed"
-        }
-      ],
-      "turn_closure": "run.completed",
-      "entries": [
-        {
-          "seq": 1,
-          "timestamp": "2026-12-16 03:28:50",
-          "kind": "event",
-          "actor": "",
-          "event_type": "thread.decision",
-          "summary": "thread.decision",
-          "status": ""
-        },
-        {
-          "seq": 2,
-          "timestamp": "2026-12-16 03:28:50",
-          "kind": "event",
-          "actor": "",
-          "event_type": "session.context.budget",
-          "summary": "session.context.budget",
-          "status": ""
-        },
-        {
-          "seq": 3,
-          "timestamp": "2026-12-16 03:28:50",
-          "kind": "event",
-          "actor": "",
-          "event_type": "memory.context.built",
-          "summary": "memory.context.built",
-          "status": ""
-        },
-        {
-          "seq": 4,
-          "timestamp": "2026-12-16 03:28:50",
-          "kind": "event",
-          "actor": "",
-          "event_type": "knowledge_graph.source.resolved",
-          "summary": "knowledge_graph.source.resolved",
-          "status": ""
-        },
-        {
-          "seq": 5,
-          "timestamp": "2026-12-16 03:28:50",
-          "kind": "event",
-          "actor": "",
-          "event_type": "knowledge_graph.query.started",
-          "summary": "knowledge_graph.query.started",
-          "status": ""
-        },
-        {
-          "seq": 6,
-          "timestamp": "2026-12-16 03:28:50",
-          "kind": "event",
-          "actor": "",
-          "event_type": "knowledge_graph.query.completed",
-          "summary": "knowledge_graph.query.completed",
-          "status": ""
-        },
-        {
-          "seq": 7,
-          "timestamp": "2026-12-16 03:28:50",
-          "kind": "message",
-          "actor": "user",
-          "event_type": "message.inbound",
-          "summary": "Summarise this stored snapshot (collected by Night Shift, dated 2026-12-16 03:28 UTC; everything needed is below, no lookup). [active-nodes] Active nodes now...",
-          "status": ""
-        },
-        {
-          "seq": 8,
-          "timestamp": "2026-12-16 03:28:58",
-          "kind": "event",
-          "actor": "",
-          "event_type": "turn.outcome",
-          "summary": "turn.outcome",
-          "status": ""
-        },
-        {
-          "seq": 9,
-          "timestamp": "2026-12-16 03:28:58",
-          "kind": "event",
-          "actor": "",
-          "event_type": "memory.capture.result",
-          "summary": "memory.capture.result",
-          "status": ""
-        },
-        {
-          "seq": 10,
-          "timestamp": "2026-12-16 03:28:58",
-          "kind": "message",
-          "actor": "assistant",
-          "event_type": "message.outbound",
-          "summary": "night-shift: [active-nodes], [block-time], [transactions-today], [gas-price], [total-blocks], [total-transactions], [total-addresses], [node-versions], [port...",
-          "status": ""
-        },
-        {
-          "seq": 11,
-          "timestamp": "2026-12-16 03:28:58",
           "kind": "event",
           "actor": "",
           "event_type": "run.completed",
@@ -1576,26 +1576,6 @@
   "signal_history": {
     "portal.healthy": [
       {
-        "collected_at": "2026-12-15T10:35:10.484811+00:00",
-        "metric_value": 1.0,
-        "source": "portal_health"
-      },
-      {
-        "collected_at": "2026-12-15T10:50:28.956745+00:00",
-        "metric_value": 1.0,
-        "source": "portal_health"
-      },
-      {
-        "collected_at": "2026-12-15T11:05:33.781296+00:00",
-        "metric_value": 1.0,
-        "source": "portal_health"
-      },
-      {
-        "collected_at": "2026-12-15T11:20:38.435183+00:00",
-        "metric_value": 1.0,
-        "source": "portal_health"
-      },
-      {
         "collected_at": "2026-12-15T11:35:42.668344+00:00",
         "metric_value": 1.0,
         "source": "portal_health"
@@ -2052,32 +2032,32 @@
       },
       {
         "collected_at": "2026-12-16T10:59:07.389146+00:00",
+        "metric_value": 1.0,
+        "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-16T11:15:01.452637+00:00",
+        "metric_value": 1.0,
+        "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-16T11:30:59.800064+00:00",
+        "metric_value": 1.0,
+        "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-16T11:47:15.424941+00:00",
+        "metric_value": 1.0,
+        "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-16T12:03:15.509900+00:00",
         "metric_value": 1.0,
         "source": "portal_health"
       }
     ],
     "portal.tracked_sessions": [
       {
-        "collected_at": "2026-12-15T10:35:10.484811+00:00",
-        "metric_value": 11.0,
-        "source": "portal_health"
-      },
-      {
-        "collected_at": "2026-12-15T10:50:28.956745+00:00",
-        "metric_value": 11.0,
-        "source": "portal_health"
-      },
-      {
-        "collected_at": "2026-12-15T11:05:33.781296+00:00",
-        "metric_value": 11.0,
-        "source": "portal_health"
-      },
-      {
-        "collected_at": "2026-12-15T11:20:38.435183+00:00",
-        "metric_value": 11.0,
-        "source": "portal_health"
-      },
-      {
         "collected_at": "2026-12-15T11:35:42.668344+00:00",
         "metric_value": 11.0,
         "source": "portal_health"
@@ -2536,29 +2516,29 @@
         "collected_at": "2026-12-16T10:59:07.389146+00:00",
         "metric_value": 11.0,
         "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-16T11:15:01.452637+00:00",
+        "metric_value": 11.0,
+        "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-16T11:30:59.800064+00:00",
+        "metric_value": 11.0,
+        "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-16T11:47:15.424941+00:00",
+        "metric_value": 11.0,
+        "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-16T12:03:15.509900+00:00",
+        "metric_value": 11.0,
+        "source": "portal_health"
       }
     ],
     "dashboard.active_nodes_5m": [
-      {
-        "collected_at": "2026-12-15T10:35:09.744666+00:00",
-        "metric_value": 19.0,
-        "source": "dashboard_active_nodes"
-      },
-      {
-        "collected_at": "2026-12-15T10:50:28.072731+00:00",
-        "metric_value": 19.0,
-        "source": "dashboard_active_nodes"
-      },
-      {
-        "collected_at": "2026-12-15T11:05:33.075391+00:00",
-        "metric_value": 19.0,
-        "source": "dashboard_active_nodes"
-      },
-      {
-        "collected_at": "2026-12-15T11:20:37.702860+00:00",
-        "metric_value": 19.0,
-        "source": "dashboard_active_nodes"
-      },
       {
         "collected_at": "2026-12-15T11:35:41.990975+00:00",
         "metric_value": 19.0,
@@ -3018,29 +2998,29 @@
         "collected_at": "2026-12-16T10:59:06.740416+00:00",
         "metric_value": 19.0,
         "source": "dashboard_active_nodes"
+      },
+      {
+        "collected_at": "2026-12-16T11:15:00.703187+00:00",
+        "metric_value": 19.0,
+        "source": "dashboard_active_nodes"
+      },
+      {
+        "collected_at": "2026-12-16T11:30:59.118434+00:00",
+        "metric_value": 19.0,
+        "source": "dashboard_active_nodes"
+      },
+      {
+        "collected_at": "2026-12-16T11:47:14.265460+00:00",
+        "metric_value": 19.0,
+        "source": "dashboard_active_nodes"
+      },
+      {
+        "collected_at": "2026-12-16T12:03:14.771657+00:00",
+        "metric_value": 19.0,
+        "source": "dashboard_active_nodes"
       }
     ],
     "dashboard.total_nodes_registered": [
-      {
-        "collected_at": "2026-12-15T10:35:10.382576+00:00",
-        "metric_value": 36.0,
-        "source": "dashboard_node_versions"
-      },
-      {
-        "collected_at": "2026-12-15T10:50:28.848993+00:00",
-        "metric_value": 36.0,
-        "source": "dashboard_node_versions"
-      },
-      {
-        "collected_at": "2026-12-15T11:05:33.680061+00:00",
-        "metric_value": 36.0,
-        "source": "dashboard_node_versions"
-      },
-      {
-        "collected_at": "2026-12-15T11:20:38.328689+00:00",
-        "metric_value": 36.0,
-        "source": "dashboard_node_versions"
-      },
       {
         "collected_at": "2026-12-15T11:35:42.580959+00:00",
         "metric_value": 36.0,
@@ -3500,29 +3480,29 @@
         "collected_at": "2026-12-16T10:59:07.306779+00:00",
         "metric_value": 36.0,
         "source": "dashboard_node_versions"
+      },
+      {
+        "collected_at": "2026-12-16T11:15:01.341717+00:00",
+        "metric_value": 36.0,
+        "source": "dashboard_node_versions"
+      },
+      {
+        "collected_at": "2026-12-16T11:30:59.696075+00:00",
+        "metric_value": 36.0,
+        "source": "dashboard_node_versions"
+      },
+      {
+        "collected_at": "2026-12-16T11:47:15.321374+00:00",
+        "metric_value": 36.0,
+        "source": "dashboard_node_versions"
+      },
+      {
+        "collected_at": "2026-12-16T12:03:15.404540+00:00",
+        "metric_value": 36.0,
+        "source": "dashboard_node_versions"
       }
     ],
     "explorer.average_block_time_ms": [
-      {
-        "collected_at": "2026-12-15T10:50:27.619925+00:00",
-        "metric_value": 4630.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-15T11:05:32.418332+00:00",
-        "metric_value": 4227.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-15T11:20:37.362780+00:00",
-        "metric_value": 3249.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-15T11:35:41.649071+00:00",
-        "metric_value": 5322.0,
-        "source": "explorer_stats"
-      },
       {
         "collected_at": "2026-12-15T11:51:04.255620+00:00",
         "metric_value": 5409.0,
@@ -3982,29 +3962,29 @@
         "collected_at": "2026-12-16T10:59:06.415128+00:00",
         "metric_value": 6573.0,
         "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-16T11:15:00.379828+00:00",
+        "metric_value": 3255.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-16T11:30:58.802770+00:00",
+        "metric_value": 5670.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-16T11:47:13.878088+00:00",
+        "metric_value": 6826.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-16T12:03:14.268714+00:00",
+        "metric_value": 5610.0,
+        "source": "explorer_stats"
       }
     ],
     "explorer.transactions_today": [
-      {
-        "collected_at": "2026-12-15T10:50:27.619925+00:00",
-        "metric_value": 34431.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-15T11:05:32.418332+00:00",
-        "metric_value": 34431.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-15T11:20:37.362780+00:00",
-        "metric_value": 34431.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-15T11:35:41.649071+00:00",
-        "metric_value": 34431.0,
-        "source": "explorer_stats"
-      },
       {
         "collected_at": "2026-12-15T11:51:04.255620+00:00",
         "metric_value": 34431.0,
@@ -4462,32 +4442,32 @@
       },
       {
         "collected_at": "2026-12-16T10:59:06.415128+00:00",
+        "metric_value": 34535.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-16T11:15:00.379828+00:00",
+        "metric_value": 34535.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-16T11:30:58.802770+00:00",
+        "metric_value": 34535.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-16T11:47:13.878088+00:00",
+        "metric_value": 34535.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-16T12:03:14.268714+00:00",
         "metric_value": 34535.0,
         "source": "explorer_stats"
       }
     ],
     "explorer.total_blocks": [
       {
-        "collected_at": "2026-12-15T10:50:27.619925+00:00",
-        "metric_value": 3349021.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-15T11:05:32.418332+00:00",
-        "metric_value": 3349021.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-15T11:20:37.362780+00:00",
-        "metric_value": 3349021.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-15T11:35:41.649071+00:00",
-        "metric_value": 3349021.0,
-        "source": "explorer_stats"
-      },
-      {
         "collected_at": "2026-12-15T11:51:04.255620+00:00",
         "metric_value": 3350495.0,
         "source": "explorer_stats"
@@ -4945,6 +4925,26 @@
       {
         "collected_at": "2026-12-16T10:59:06.415128+00:00",
         "metric_value": 3366076.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-16T11:15:00.379828+00:00",
+        "metric_value": 3366076.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-16T11:30:58.802770+00:00",
+        "metric_value": 3366076.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-16T11:47:13.878088+00:00",
+        "metric_value": 3367449.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-16T12:03:14.268714+00:00",
+        "metric_value": 3367449.0,
         "source": "explorer_stats"
       }
     ]
@@ -5334,22 +5334,6 @@
   },
   "chart_series": {
     "active_nodes": [
-      [
-        "2026-12-09T11:19:54.746356+00:00",
-        19.0
-      ],
-      [
-        "2026-12-09T11:35:11.477941+00:00",
-        19.0
-      ],
-      [
-        "2026-12-09T11:50:14.658228+00:00",
-        19.0
-      ],
-      [
-        "2026-12-09T12:05:18.740602+00:00",
-        19.0
-      ],
       [
         "2026-12-09T12:20:25.362684+00:00",
         19.0
@@ -7993,25 +7977,25 @@
       [
         "2026-12-16T10:59:06.740416+00:00",
         19.0
+      ],
+      [
+        "2026-12-16T11:15:00.703187+00:00",
+        19.0
+      ],
+      [
+        "2026-12-16T11:30:59.118434+00:00",
+        19.0
+      ],
+      [
+        "2026-12-16T11:47:14.265460+00:00",
+        19.0
+      ],
+      [
+        "2026-12-16T12:03:14.771657+00:00",
+        19.0
       ]
     ],
     "block_time_s": [
-      [
-        "2026-12-09T11:19:54.381581+00:00",
-        4.129
-      ],
-      [
-        "2026-12-09T11:35:11.021842+00:00",
-        4.153
-      ],
-      [
-        "2026-12-09T11:50:14.192525+00:00",
-        2.992
-      ],
-      [
-        "2026-12-09T12:05:18.103071+00:00",
-        4.614
-      ],
       [
         "2026-12-09T12:20:24.328731+00:00",
         4.556
@@ -10659,6 +10643,22 @@
       [
         "2026-12-16T10:59:06.415128+00:00",
         6.573
+      ],
+      [
+        "2026-12-16T11:15:00.379828+00:00",
+        3.255
+      ],
+      [
+        "2026-12-16T11:30:58.802770+00:00",
+        5.67
+      ],
+      [
+        "2026-12-16T11:47:13.878088+00:00",
+        6.826
+      ],
+      [
+        "2026-12-16T12:03:14.268714+00:00",
+        5.61
       ]
     ],
     "process_starts": [
