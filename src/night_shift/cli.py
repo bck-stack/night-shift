@@ -100,7 +100,7 @@ def build_parser() -> argparse.ArgumentParser:
     mc.add_argument("--agent-id", default="night-shift")
     mc.add_argument("--force", action="store_true")
 
-    ask_p = sub.add_parser("ask", help="Ask the tool-enabled Night Shift agent a question about stored Cortensor data")
+    ask_p = sub.add_parser("ask", help="Ask the Night Shift agent a question about stored Cortensor data")
     ask_p.add_argument("question", nargs="+")
     ask_p.add_argument("--no-model", action="store_true")
     ask_p.add_argument("--fallback-chain", action="store_true")

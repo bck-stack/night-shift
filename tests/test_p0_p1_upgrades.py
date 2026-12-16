@@ -48,8 +48,9 @@ from night_shift.storage import (
     record_snapshot,
 )
 from night_shift import watch
-from night_shift.agent import build_night_shift_tools
-from night_shift.storage import save_report
+from night_shift import agent as agent_module
+from night_shift.agent import build_night_shift_tools, facts_in_answer, stored_facts
+from night_shift.storage import save_incident, save_report
 from night_shift.watch import (
     ASK_LIMIT_ALL_CHATS_PER_HOUR,
     _ASK_RATE_TIMESTAMPS,
@@ -292,7 +293,7 @@ def test_status_page_portal_requests_7d_window(tmp_path: Path) -> None:
     assert data["portal_requests_served_total"] == 3
 
 
-def test_ask_agent_uses_tools_and_enforces_grounding(tmp_path: Path, monkeypatch) -> None:
+def test_ask_answers_from_stored_facts_and_enforces_grounding(tmp_path: Path, monkeypatch) -> None:
     from night_shift.agent import build_night_shift_agent, build_night_shift_tools
 
     db_path = tmp_path / "data" / "night_shift.db"
@@ -314,10 +315,15 @@ def test_ask_agent_uses_tools_and_enforces_grounding(tmp_path: Path, monkeypatch
     assert json.loads(tool_map["query_recent_incidents"]()) == []
 
     def responder_good(req: dict, all_reqs: list[dict]):
+        tool_params = [t["function"]["parameters"].get("properties", {}) for t in req.get("tools") or []]
+        if any("satisfied" in props for props in tool_params):
+            # OpenMinion's closure judge, asked after the answer.
+            call = {"name": "submit_output", "arguments": json.dumps({"satisfied": True, "next_action": "close"})}
+            return {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "type": "function", "function": call}]}, "tool_calls"
         return (
             {
                 "role": "assistant",
-                "content": "Cortensor currently shows 58 active nodes out of 112 registered, with 2.15s average block time.",
+                "content": "Active nodes now: 58 of 112 registered.\nAverage block time now: 2.15 s.",
             },
             "stop",
         )
@@ -342,9 +348,9 @@ def test_ask_agent_uses_tools_and_enforces_grounding(tmp_path: Path, monkeypatch
             )
         finally:
             rt.close()
-        assert out.used_model is True
+        assert out.used_model is True, out.error
         assert out.grounding.ok is True
-        assert "58" in out.answer
+        assert "58 of 112" in out.answer
         assert out.timeline_excerpt is not None
 
     def responder_hallucinated(req: dict, all_reqs: list[dict]):
@@ -368,7 +374,7 @@ def test_ask_agent_uses_tools_and_enforces_grounding(tmp_path: Path, monkeypatch
         assert out.used_model is False
         assert out.grounding.ok is True
         assert "999999" not in out.answer
-        assert "58 active" in out.answer
+        assert "58 of 112" in out.answer
 
 
 def test_telegram_ask_rate_limit_and_admin_incident_commands(tmp_path: Path, monkeypatch) -> None:
@@ -389,7 +395,7 @@ def test_telegram_ask_rate_limit_and_admin_incident_commands(tmp_path: Path, mon
         now_unix=1700000000,
         max_ask_per_hour=2,
     )
-    assert "2.15s" in r1
+    assert "2.15 s" in r1
     r2 = handle_telegram_command(
         "/ask nodes?",
         chat_id="user-1",
@@ -398,7 +404,7 @@ def test_telegram_ask_rate_limit_and_admin_incident_commands(tmp_path: Path, mon
         now_unix=1700000010,
         max_ask_per_hour=2,
     )
-    assert "58 active" in r2
+    assert "58 of 112" in r2
     r3 = handle_telegram_command(
         "/ask third?",
         chat_id="user-1",
@@ -487,7 +493,7 @@ def test_fast_telegram_polling_during_collect_interval(tmp_path: Path, monkeypat
     assert sleep_chunks == [10.0, 10.0, 10.0]
     assert len(sent_replies) == 1
     assert sent_replies[0][0] == "77"
-    assert "Stored Cortensor snapshot" in sent_replies[0][1]
+    assert "Stored readings" in sent_replies[0][1]
 
 
 def test_takeaway_line_preserved_by_apply_fixed_lines_and_layout() -> None:
@@ -522,7 +528,7 @@ def test_cli_ask_incidents_approve_reject(tmp_path: Path, capsys) -> None:
     assert rc_ask == 0
     ask_out = json.loads(capsys.readouterr().out)
     assert ask_out["grounding_ok"] is True
-    assert "2.15s" in ask_out["answer"]
+    assert "2.15 s" in ask_out["answer"]
 
     rc_inc = cli.main(["--root", str(tmp_path), "incidents"])
     assert rc_inc == 0
@@ -594,3 +600,78 @@ def test_report_tool_leaves_out_the_delivery_chat(tmp_path: Path) -> None:
     )
     raw = (getattr(tool, "func", None) or getattr(tool, "fn", None) or tool)()
     assert "-100123456" not in str(raw) and "Cortensor Night Shift" in str(raw)
+
+
+def test_public_facts_keep_unapproved_incident_text_behind_the_approval_gate(tmp_path: Path) -> None:
+    db = tmp_path / "ns.db"
+    _seed_metrics(db)
+    for incident_id, status, summary in (
+        ("inc-1", "pending_approval", "unreviewed draft text"),
+        ("inc-2", "rejected", "rejected draft text"),
+        ("inc-3", "approved_sent", "Active nodes fell to 12"),
+    ):
+        save_incident(
+            db,
+            incident_id=incident_id,
+            created_at="2026-12-15T05:00:00+00:00",
+            expires_at="2026-12-15T06:00:00+00:00",
+            metric_name="dashboard.active_nodes_5m",
+            severity="high",
+            observed_value=12.0,
+            baseline_value=19.0,
+            summary=summary,
+            draft_note=summary,
+            status=status,
+        )
+    facts = stored_facts(NightShiftConfig.from_env(root=tmp_path), db_path=db)
+    assert "(3 since the start); waiting for approval: 1." in facts["incidents"]
+    assert facts["incident-note-1"] == "Published incident note: Active nodes fell to 12"
+    assert "draft text" not in "\n".join(facts.values())
+
+
+def test_an_answer_is_made_of_stored_facts_only() -> None:
+    nodes = "Active nodes now: 19 of 36 registered; over the last 96 readings the mean was 18.93."
+    probe = "Last daily Portal probe, 2026-12-15: 2 of 4 models answered. Answered: gemma4 (48.9 s), oss-20b (21.3 s)."
+    qwen = "Portal model qwen answered on 0 of the last 7 probe days; failures: timeout."
+    oss = "Portal model oss-20b answered on 6 of the last 7 probe days; failures: empty answer."
+    incidents = "Network incidents recorded in the last 7 days: 0 (0 since the start); waiting for approval: 0."
+    facts = {
+        "active-nodes": nodes,
+        "portal-probe-latest": probe,
+        "model-qwen-this-week": qwen,
+        "model-oss-20b-this-week": oss,
+        "incidents": incidents,
+    }
+    assert facts_in_answer("[portal-probe-latest], active-nodes", facts) == [probe, nodes]
+    # Real replies from the VM on 16 Dec. The second sentence of the first one was wrong (2 of 4 had answered) and the
+    # second one gave oss-20b the wrong failure: what goes out is the stored record, not the sentence.
+    reply = "19 nodes are active.\n4 Portal models answered the last daily probe."
+    assert facts_in_answer(reply, facts) == [nodes, probe]
+    assert facts_in_answer("qwen failed due to timeouts. oss-20b also had timeouts.", facts) == [qwen, oss]
+    assert facts_in_answer("No incidents were recorded in the last 7 days.", facts) == [incidents]
+    assert facts_in_answer("Hello there!", facts) == []
+
+
+def test_ask_gives_the_model_no_tools_and_retries_an_openminion_non_answer_once(tmp_path: Path, monkeypatch) -> None:
+    db = tmp_path / "ns.db"
+    _seed_metrics(db)
+    clarify = "I could not safely update the task conditions. Please restate the current task and its required conditions."
+    replies = [clarify, "Active nodes now: 58 of 112 registered."]
+    seen: list[tuple[str, int]] = []
+
+    def build(_config, *, session_id: str, tools: list, **_kw):
+        seen.append((session_id, len(tools)))
+        return SimpleNamespace(run=lambda *_a, **_k: SimpleNamespace(text=replies.pop(0), run_id="r", stats=None))
+
+    monkeypatch.setattr(agent_module, "build_night_shift_agent", build)
+    monkeypatch.setattr(agent_module, "capture_and_store_session_timeline", lambda *_a, **_k: None)
+    cfg = NightShiftConfig.from_env(root=tmp_path)
+    out = answer_operator_question("How many nodes?", config=cfg, db_path=db, runtime=object(), home_root=tmp_path)
+    assert out.used_model and out.answer == "Active nodes now: 58 of 112 registered."
+    assert len(seen) == 2 and seen[0][0] != seen[1][0] and {n for _s, n in seen} == {0}
+
+    # Two non-answers in a row: the stored summary goes out, with the reason kept.
+    replies.extend([clarify, clarify])
+    out = answer_operator_question("How many nodes?", config=cfg, db_path=db, runtime=object(), home_root=tmp_path)
+    assert not out.used_model and "58 of 112" in out.answer
+    assert out.error and out.error.startswith("openminion_non_answer")

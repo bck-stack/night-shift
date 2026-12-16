@@ -8,7 +8,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -359,11 +359,128 @@ def build_night_shift_tools(
 
 ASK_INSTRUCTIONS = (
     "You are Night Shift, a concise Cortensor network operations assistant. "
-    "Call the read-only tools to inspect stored Cortensor metrics, rolling baselines, "
-    "recent morning reports, Portal probe results, and incident records before answering. "
-    "Answer in 2 to 5 short plain-text lines (no markdown fences) using ONLY numbers returned by the tools. "
-    "If a figure is not in the tool output, say it is not recorded rather than guessing."
+    "The message holds finished records, one fact per line, each starting with its name in square brackets. "
+    "Pick the 1 to 4 facts that answer the question, the most direct one first, "
+    "and reply only with their names, exactly as written in the brackets, separated by commas. "
+    "If no fact covers the question, reply only: Not recorded by Night Shift."
 )
+ASK_NOT_RECORDED = "Not recorded by Night Shift."
+
+# Metric, fact name, label, and how a stored value is written, for the facts a question is answered from.
+ASK_FACT_METRICS: tuple[tuple[str, str, str, Callable[[float], str]], ...] = (
+    ("dashboard.active_nodes_5m", "active-nodes", "Active nodes now", lambda v: f"{v:g}"),
+    ("explorer.average_block_time_ms", "block-time", "Average block time now", lambda v: f"{round(v / 1000.0, 2):g} s"),
+    ("explorer.transactions_today", "transactions-today", "Transactions so far today", lambda v: f"{int(v)}"),
+    ("explorer.gas_price_average", "gas-price", "Average gas price now", lambda v: f"{v:g}"),
+)
+
+
+def _probe_day_fact(day: dict[str, Any], *, latest: bool) -> str:
+    results = day["results"]
+    ok = [f"{m} ({round(float(r.get('latency_ms') or 0.0) / 1000.0, 1):g} s)" for m, r in results.items() if r.get("ok")]
+    bad = [f"{m} ({r.get('error') or 'no answer'})" for m, r in results.items() if not r.get("ok")]
+    title = "Last daily Portal probe" if latest else "Portal probe"
+    line = f"{title}, {day['date']}: {len(ok)} of {len(results)} models answered."
+    if ok:
+        line += f" Answered: {', '.join(ok)}."
+    if bad:
+        line += f" Did not answer: {', '.join(bad)}."
+    return line
+
+
+def stored_facts(config: NightShiftConfig, *, db_path: Path) -> dict[str, str]:
+    """What a public question may be answered from: named, complete sentences built from stored values.
+
+    Incident notes that nobody approved are only counted; their text stays behind the approval gate.
+    """
+    from night_shift.portal_probe import load_probe_history
+
+    latest = {k: float(v["value"]) for k, v in get_latest_metrics(db_path).items()}
+    facts: dict[str, str] = {}
+    for name, key, label, fmt in ASK_FACT_METRICS:
+        if name not in latest:
+            continue
+        line = f"{label}: {fmt(latest[name])}"
+        if name == "dashboard.active_nodes_5m" and "dashboard.total_nodes_registered" in latest:
+            line += f" of {int(latest['dashboard.total_nodes_registered'])} registered"
+        base = compute_metric_baseline(db_path, name)
+        if base and base["count"] >= 2 and name != "explorer.transactions_today":
+            mean, low, high = (fmt(round(base[k], 2)) for k in ("mean", "min", "max"))
+            line += f"; over the last {int(base['count'])} readings the mean was {mean}, lowest {low}, highest {high}"
+        facts[key] = line + "."
+    for name, key, label in (
+        ("explorer.total_blocks", "total-blocks", "Blocks in total"),
+        ("explorer.total_transactions", "total-transactions", "Transactions in total"),
+        ("explorer.total_addresses", "total-addresses", "Addresses in total"),
+        ("dashboard.distinct_node_versions", "node-versions", "Node software versions in use"),
+    ):
+        if name in latest:
+            facts[key] = f"{label}: {int(latest[name])}."
+    if "portal.healthy" in latest:
+        state = "ok" if latest["portal.healthy"] >= 1.0 else "degraded"
+        sessions = int(latest.get("portal.tracked_sessions", 0))
+        facts["portal-health"] = f"Portal health check: {state}, {sessions} sessions."
+
+    days = load_probe_history(config.runs_dir, days=7)["days"]
+    for i, day in enumerate(reversed(days)):
+        facts["portal-probe-latest" if i == 0 else f"portal-probe-{day['date']}"] = _probe_day_fact(day, latest=i == 0)
+    for model in sorted({m for day in days for m in day["results"]}):
+        seen = [day["results"][model] for day in days if model in day["results"]]
+        good = sum(1 for rec in seen if rec.get("ok"))
+        errors = sorted({str(rec.get("error") or "no answer") for rec in seen if not rec.get("ok")})
+        facts[f"model-{model}-this-week"] = (
+            f"Portal model {model} answered on {good} of the last {len(seen)} probe days"
+            + (f"; failures: {', '.join(errors)}." if errors else ".")
+        )
+
+    report = get_last_report(db_path)
+    if report:
+        changed = next((row for row in str(report["body"]).splitlines() if row.startswith("What changed")), "")
+        facts["last-morning-report"] = f"Last morning report: {report['report_date']}. {changed}".strip()
+    incidents = list_incidents(db_path)
+    pending = sum(1 for i in incidents if i.get("status") == "pending_approval")
+    week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+    recent = sum(1 for i in incidents if str(i.get("created_at") or "") >= week_ago)
+    facts["incidents"] = (
+        f"Network incidents recorded in the last 7 days: {recent} ({len(incidents)} since the start); "
+        f"waiting for approval: {pending}."
+    )
+    published = [i for i in incidents if i.get("status") == "approved_sent"][:5]
+    for n, inc in enumerate(published, start=1):
+        facts[f"incident-note-{n}"] = f"Published incident note: {inc.get('summary')}"
+    return facts
+
+
+def _fact_words(text: str) -> set[str]:
+    """Words, dates, model names and numbers of a sentence, with plural endings dropped."""
+    tokens = re.findall(r"\d{4}-\d{2}-\d{2}|[a-z]+-\d+b|\d+(?:\.\d+)?|[a-z]+\d*", text.lower())
+    return {t[:-1] if len(t) > 3 and t.endswith("s") else t for t in tokens if len(t) > 2 or t[0].isdigit()}
+
+
+def facts_in_answer(answer: str, facts: dict[str, str]) -> list[str]:
+    """The stored facts behind the model's reply, in its order.
+
+    The model either names the facts or answers in its own words; each of its sentences then stands for the one
+    fact it shares the most (and the rarest) words with. Only the facts are returned, never the model's sentence,
+    so a wrong word, date or number in it cannot reach the chat.
+    """
+    words = {name: _fact_words(f"{name} {fact}") for name, fact in facts.items()}
+    models = {name: name.removeprefix("model-").removesuffix("-this-week") for name in facts if name.startswith("model-")}
+    weight = {w: 1.0 / sum(w in known for known in words.values()) for known in words.values() for w in known}
+    picked: list[str] = []
+    for sentence in re.split(r"\n|,\s*(?=\[)|(?<=[.!?])\s+", answer):
+        named = [n for n in facts if re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", sentence)]
+        named.sort(key=sentence.index)
+        said = _fact_words(sentence)
+        if not named and not re.search(r"\d{4}-\d{2}-\d{2}|\d+ of \d+", sentence):
+            # A sentence about models and no particular day: what each of them did this week.
+            named = sorted((n for n, m in models.items() if m in sentence), key=lambda n: sentence.index(models[n]))
+        if not named:
+            scores = {n: sum(weight[w] for w in said & known) for n, known in words.items() if len(said & known) >= 2}
+            best = max(scores, key=scores.__getitem__, default=None)
+            named = [best] if best and scores[best] >= 0.5 else []
+        picked.extend(name for name in named if name not in picked)
+    return [facts[name] for name in picked[:6]]
 
 
 def build_night_shift_agent(
@@ -375,11 +492,11 @@ def build_night_shift_agent(
     session_id: str = "night-shift-daily",
     include_builtin_memory_tools: bool = False,
     instructions: str = MORNING_INSTRUCTIONS,
+    tools: list[Any] | None = None,
 ) -> Agent[str, str]:
-    """Instantiate the primary OpenMinion monitoring agent with its read-only tools."""
-    tools = build_night_shift_tools(
-        config, db_path=db_path, http_client=http_client
-    )
+    """Instantiate the primary OpenMinion monitoring agent with its read-only tools (or the given ones)."""
+    if tools is None:
+        tools = build_night_shift_tools(config, db_path=db_path, http_client=http_client)
     if include_builtin_memory_tools:
         tools.extend(["memory_search", "memory_write"])
     return Agent(
@@ -405,37 +522,27 @@ class AskOutcome:
     timeline_excerpt: dict[str, Any] | None = None
 
 
-def _format_offline_ask_summary(
-    db_path: Path,
-    runs_dir: Path,
-) -> str:
-    """Deterministic grounded snapshot summary used when --no-model or fallback is needed."""
-    latest = get_latest_metrics(db_path)
-    flat = {k: float(v["value"]) for k, v in latest.items()}
-    if not flat:
+def _format_offline_ask_summary(facts: dict[str, str]) -> str:
+    """The stored readings themselves, for --no-model and for a question the model did not answer."""
+    metric_names = [key for _metric, key, _label, _fmt in ASK_FACT_METRICS]
+    if not any(key in facts for key in metric_names):
         return "No stored Cortensor metrics yet. Run `night-shift collect` first."
-    lines = ["Stored Cortensor snapshot:"]
-    if "explorer.total_blocks" in flat and "explorer.transactions_today" in flat:
-        lines.append(
-            f"- Chain: {int(flat['explorer.total_blocks'])} blocks, "
-            f"{int(flat['explorer.transactions_today'])} tx today."
-        )
-    if "explorer.average_block_time_ms" in flat:
-        lines.append(f"- Block time: {round(flat['explorer.average_block_time_ms'] / 1000.0, 2):g}s avg.")
-    if "dashboard.active_nodes_5m" in flat and "dashboard.total_nodes_registered" in flat:
-        lines.append(
-            f"- Nodes: {int(flat['dashboard.active_nodes_5m'])} active / "
-            f"{int(flat['dashboard.total_nodes_registered'])} registered."
-        )
-    from night_shift.portal_probe import load_probe_history
+    keep = [facts[key] for key in (*metric_names, "portal-probe-latest", "incidents") if key in facts]
+    return "\n".join(["Stored readings:", *(f"- {fact}" for fact in keep)])
 
-    probe = load_probe_history(runs_dir, days=7)
-    if probe.get("requests_sent"):
-        lines.append(f"- Portal probes (7d): {int(probe['requests_sent'])} requests logged.")
-    incs = list_incidents(db_path)
-    pending = sum(1 for i in incs if i.get("status") == "pending_approval")
-    lines.append(f"- Incidents: {len(incs)} total, {pending} pending approval.")
-    return "\n".join(lines)
+
+def _is_openminion_non_answer(text: str) -> bool:
+    """True for an empty reply or one of OpenMinion's own canned replies instead of the model's answer."""
+    low = text.lower()
+    return (
+        not text.strip()
+        or is_openminion_freshness_refusal(text)
+        or OPENMINION_CLARIFY_MARK in low
+        or "closure judgment unavailable" in low
+        or "turn marked unverified" in low
+        # A tool call written out as text instead of being made (the verifier had the same on 13 Dec).
+        or "default_api." in low
+    )
 
 
 def answer_operator_question(
@@ -448,41 +555,24 @@ def answer_operator_question(
     use_fallback_chain: bool = False,
     http_client: httpx.Client | None = None,
 ) -> AskOutcome:
-    """Answer an operator question using the OpenMinion tool-enabled Night Shift agent with grounding verification."""
+    """Answer an operator question: the agent picks which stored facts answer it, and those facts are the answer."""
     clean_q = question.strip()
     target_db = db_path or config.db_path
     init_db(target_db)
     rt_root = home_root or target_db.parent.parent
     session_id = f"ask-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}"
 
-    latest = get_latest_metrics(target_db)
-    flat_metrics = {k: float(v["value"]) for k, v in latest.items()}
-    extra_values: list[float] = []
-    for key in (
-        "dashboard.active_nodes_5m",
-        "explorer.average_block_time_ms",
-        "explorer.transactions_today",
-        "portal.tracked_sessions",
-    ):
-        b = compute_metric_baseline(target_db, key)
-        if b is not None:
-            extra_values.extend([b["count"], b["mean"], b["min"], b["max"], b["stddev"]])
-    from night_shift.portal_probe import load_probe_history
+    facts = stored_facts(config, db_path=target_db)
 
-    probe_hist = load_probe_history(config.runs_dir, days=7)
-    extra_values.extend(numbers_in(json.dumps(probe_hist, ensure_ascii=True)))
-    last_rep = get_last_report(target_db)
-    if last_rep:
-        extra_values.extend(numbers_in(str(last_rep.get("body") or "")))
-    incs = list_incidents(target_db)[:10]
-    extra_values.append(float(len(incs)))
-    for inc in incs:
-        extra_values.extend(numbers_in(str(inc.get("summary") or "")))
-    extra_values.extend([7.0, 24.0])
-
+    # The facts are in the prompt and the agent has no tools, like the morning reporter. Measured on the VM on 16 Dec
+    # with the same questions: six read tools made the model call two at once, which OpenMinion's entry step rejects
+    # (one task_update per response), and with a single tool the freshness classifier still replaced answers with
+    # its refusal. The opening line is the one that stopped those refusals for the morning report.
     prompt = (
-        f"Answer this operator question about the stored Cortensor network data (use the read-only tools first, "
-        f"do not browse the web or invent numbers):\n{clean_q}"
+        f"Summarise this stored snapshot (collected by Night Shift, dated "
+        f"{datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M')} UTC; everything needed is below, no lookup).\n"
+        + "\n".join(f"[{name}] {fact}" for name, fact in facts.items())
+        + f"\nReply with the names of the facts that answer this operator's note: {clean_q}"
     )
 
     used_model = False
@@ -495,6 +585,15 @@ def answer_operator_question(
     timeline_excerpt: dict[str, Any] | None = None
 
     def _run_ask(rt: APIRuntime, prov_name: str, mod_name: str) -> tuple[str, str | None, AgentTurnTelemetry]:
+        nonlocal session_id
+        out = _run_ask_once(rt, prov_name, mod_name)
+        if _is_openminion_non_answer(out[0]):
+            # The same one retry the morning report gets, in a fresh session.
+            session_id = f"{session_id}-retry"
+            out = _run_ask_once(rt, prov_name, mod_name)
+        return out
+
+    def _run_ask_once(rt: APIRuntime, prov_name: str, mod_name: str) -> tuple[str, str | None, AgentTurnTelemetry]:
         t0 = time.perf_counter()
         agent = build_night_shift_agent(
             config,
@@ -503,6 +602,7 @@ def answer_operator_question(
             http_client=http_client,
             session_id=session_id,
             instructions=ASK_INSTRUCTIONS,
+            tools=[],
         )
         res = agent.run(prompt, session_id=session_id, timeout_seconds=90.0)
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
@@ -536,22 +636,23 @@ def answer_operator_question(
                         rt.close()
                     err_txt = f"{type(exc).__name__}: {exc}"
 
-        if (
-            not answer
-            or is_openminion_freshness_refusal(answer)
-            or OPENMINION_CLARIFY_MARK in answer.lower()
-            or "closure judgment unavailable" in answer.lower()
-            or "turn marked unverified" in answer.lower()
-        ):
+        if _is_openminion_non_answer(answer):
+            if answer:
+                err_txt = f"openminion_non_answer: {answer.strip()[:200]}"
             used_model = False
-            answer = _format_offline_ask_summary(target_db, config.runs_dir)
+            answer = _format_offline_ask_summary(facts)
 
-        grounding = verify_report_grounding(answer, flat_metrics, extra_values=extra_values)
-        if used_model and not grounding.ok:
-            err_txt = f"ungrounded_numbers={grounding.ungrounded_numbers[:5]}"
-            used_model = False
-            answer = _format_offline_ask_summary(target_db, config.runs_dir)
-            grounding = verify_report_grounding(answer, flat_metrics, extra_values=extra_values)
+        if used_model and ASK_NOT_RECORDED.lower() not in answer.lower():
+            picked = facts_in_answer(answer, facts)
+            if picked:
+                answer = "\n".join(picked)
+            else:
+                err_txt = f"no_stored_fact_in_answer: {answer.strip()[:200]}"
+                used_model = False
+                answer = _format_offline_ask_summary(facts)
+        elif used_model:
+            answer = ASK_NOT_RECORDED
+        grounding = verify_report_grounding(answer, {}, extra_values=numbers_in("\n".join(facts.values())), rel_tol=0.0)
 
         if active_runtime is not None and used_model:
             timeline_excerpt = capture_and_store_session_timeline(
