@@ -675,3 +675,21 @@ def test_ask_gives_the_model_no_tools_and_retries_an_openminion_non_answer_once(
     out = answer_operator_question("How many nodes?", config=cfg, db_path=db, runtime=object(), home_root=tmp_path)
     assert not out.used_model and "58 of 112" in out.answer
     assert out.error and out.error.startswith("openminion_non_answer")
+
+
+def test_openminion_backup_copies_keep_the_newest_of_every_schema(tmp_path) -> None:
+    from night_shift.endurance import prune_openminion_snapshots
+
+    backups = tmp_path / ".openminion" / "policy" / "policy.db.bak"
+    backups.mkdir(parents=True)
+    old_schema = "20261203T063736273707Z-0-none.sqlite"
+    current = [f"202612{day:02d}T090000000000Z-0-0002_blockchain_confirmations.sqlite" for day in range(4, 12)]
+    for name in [old_schema, *current]:
+        (backups / name).write_bytes(b"db")
+    (backups / f"{current[0]}-shm").write_bytes(b"x")
+    (backups.parent / "policy.db").write_bytes(b"live")
+
+    assert prune_openminion_snapshots(tmp_path) == 5
+    assert sorted(p.name for p in backups.iterdir()) == sorted([old_schema, *current[-3:]])
+    assert (backups.parent / "policy.db").read_bytes() == b"live"
+    assert prune_openminion_snapshots(tmp_path) == 0

@@ -160,6 +160,26 @@ def prune_runs_dir(
     return {"pruned": pruned, "remaining_bytes": total_bytes}
 
 
+def prune_openminion_snapshots(home_root: Path, *, keep: int = 3) -> int:
+    """Delete old copies OpenMinion leaves in `<database>.bak/`; return how many went.
+
+    OpenMinion 0.1.26 copies policy.db and authored_tools/store.sqlite every time a runtime opens, also when the
+    schema is already current (openminion#1125). File names are `<timestamp>-<user version>-<schema head>.sqlite`,
+    so the newest `keep` of every schema version stay and a copy taken before a real migration is never the last to go.
+    """
+    removed = 0
+    for backup_dir in (home_root / ".openminion").glob("*/*.bak"):
+        by_schema: dict[str, list[Path]] = {}
+        for path in backup_dir.glob("*Z-*.sqlite"):
+            by_schema.setdefault(path.name.split("Z-", 1)[1], []).append(path)
+        for paths in by_schema.values():
+            for path in sorted(paths, reverse=True)[keep:]:
+                for leftover in (path, path.with_name(path.name + "-wal"), path.with_name(path.name + "-shm")):
+                    leftover.unlink(missing_ok=True)
+                removed += 1
+    return removed
+
+
 def _percentile(sorted_vals: list[float], pct: float) -> float:
     if not sorted_vals:
         return 0.0
@@ -931,6 +951,7 @@ def run_supervisor(
                         protected_dir_names={logger.run_date},
                     )
                     pruned_payloads = prune_old_snapshot_payloads(target_db, retain_days=7)
+                    pruned_snapshots = prune_openminion_snapshots(home_root)
                     logger.log(
                         "hourly_health",
                         {
@@ -939,6 +960,7 @@ def run_supervisor(
                             "doctor_counts": doc["counts"],
                             "pruned_runs": prune_res["pruned"],
                             "pruned_snapshot_payloads": pruned_payloads,
+                            "pruned_openminion_snapshots": pruned_snapshots,
                         },
                     )
                     last_diag_mono = cycle_start
