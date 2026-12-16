@@ -59,7 +59,7 @@ night-shift status-page --out docs/status
 ## Demo Video
 
 - **Working example now**: the live channel https://t.me/cortensor_night_shift (one report every morning at 09:00 UTC) and the hourly status page https://bck-stack.github.io/night-shift/status/.
-- **Walkthrough video (2 min)**: https://youtu.be/7s4f-yDdH44
+- **Walkthrough video (2 min)**: https://youtu.be/NE9oUW226Rg
 
 ## License
 
