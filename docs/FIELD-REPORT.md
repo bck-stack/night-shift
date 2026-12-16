@@ -269,6 +269,7 @@ Every start is a `supervisor_start` event in `runs/<date>/events.jsonl`; since 6
 | 16 Dec 03:03 | Deploy of item 28 (code-audit fixes) and the first `/ask`; `previous_exit: clean`, resumed from cycle 1235 |
 | 16 Dec 03:34 | Deploy of item 29 (`/ask` answers with stored records only); `previous_exit: clean`, resumed from cycle 1237 |
 | 16 Dec 03:43 | Deploy of item 31 (OpenMinion snapshot copies kept to three per schema version); `previous_exit: clean`, resumed from cycle 1238 |
+| 16 Dec 09:22 | Deploy of item 32 (every spelling of the leaked `respond` call unwrapped) after three isolated reruns with the 16 Dec data. The first start failed: an old deploy script copied the unit file without filling in the user and paths, so systemd could not find `.env`. Fixed from `deploy/setup-vm.sh`'s own substitution; 69 s without the service, no collection missed, and the script no longer writes the unit; `previous_exit: clean`, resumed from cycle 1259 |
 
 ## The 7-day run (3 Dec 08:02 – 10 Dec 08:02 UTC)
 
