@@ -1,19 +1,19 @@
 {
-  "generated_at": "2026-12-29T17:07:46.898186+00:00",
+  "generated_at": "2026-12-29T18:07:41.317047+00:00",
   "unattended": {
     "running_since": "2026-12-03T06:37:27.507025+00:00",
-    "running_hours": 634.5,
+    "running_hours": 635.5,
     "hands_off_since": "2026-12-17T05:24:58.673749+00:00",
-    "hands_off_hours": 299.7,
-    "collection_cycles": 2479,
+    "hands_off_hours": 300.7,
+    "collection_cycles": 2483,
     "automatic_restarts": 0,
-    "last_collection_at": "2026-12-29T16:50:51.452513+00:00",
-    "last_collection_age_seconds": 1015,
+    "last_collection_at": "2026-12-29T17:55:03.060894+00:00",
+    "last_collection_age_seconds": 758,
     "stale": false
   },
-  "uptime_pct": 99.98,
-  "collections_ok": 14879,
-  "collections_failed": 3,
+  "uptime_pct": 99.94,
+  "collections_ok": 14891,
+  "collections_failed": 9,
   "avg_collector_latency_ms": 258.69,
   "avg_provider_turn_ms": 12871.74,
   "provider_fallback_switches": 0,
@@ -22,14 +22,14 @@
   "restarts": 2,
   "process_starts": 32,
   "heartbeat": {
-    "ts": "2026-12-29T16:50:51.452513+00:00",
+    "ts": "2026-12-29T17:55:03.060894+00:00",
     "pid": 580097,
     "run_date": "2026-12-29",
-    "cycle": 2479,
+    "cycle": 2483,
     "collect_ok": true,
     "consecutive_failures": 0,
-    "process_rss_mb": 133.4,
-    "sqlite_db_bytes": 188465152,
+    "process_rss_mb": 168.31,
+    "sqlite_db_bytes": 188518400,
     "last_report_date": "2026-12-29",
     "provider_switches": 0,
     "portal_requests_served": 25
@@ -91,8 +91,8 @@
     },
     {
       "date": "2026-12-29",
-      "collections_ok": 390,
-      "collections_failed": 0,
+      "collections_ok": 402,
+      "collections_failed": 6,
       "restarts": 0,
       "starts": 0,
       "report_at": "2026-12-29T09:25:17.070368+00:00",
@@ -246,6 +246,308 @@
     "error": null
   },
   "recent_timelines": [
+    {
+      "ok": true,
+      "session_id": "inv-inc-20261229175454-b57c8e",
+      "workflow": "incident_investigation",
+      "reference_id": "inc-20261229175454-b57c8e",
+      "captured_at": "2026-12-29T17:55:02.053900+00:00",
+      "event_count": 11,
+      "shown_count": 11,
+      "tool_calls": [
+        {
+          "seq": 10,
+          "timestamp": "2026-12-29 17:55:01",
+          "event_type": "policy_confirmation_prompt",
+          "summary": "night-shift: Policy confirmation required. delegate_incident_investigation Risk: write Side effects: local Reversibility: unknown Reason: UNKNOWN_REVERSIBILI...",
+          "status": "pending"
+        }
+      ],
+      "outcomes": [
+        {
+          "seq": 8,
+          "timestamp": "2026-12-29 17:55:01",
+          "event_type": "turn.outcome",
+          "summary": "turn.outcome",
+          "status": "turn.outcome"
+        },
+        {
+          "seq": 9,
+          "timestamp": "2026-12-29 17:55:01",
+          "event_type": "memory.capture.result",
+          "summary": "memory.capture.result",
+          "status": "memory.capture.result"
+        },
+        {
+          "seq": 10,
+          "timestamp": "2026-12-29 17:55:01",
+          "event_type": "policy_confirmation_prompt",
+          "summary": "night-shift: Policy confirmation required. delegate_incident_investigation Risk: write Side effects: local Reversibility: unknown Reason: UNKNOWN_REVERSIBILI...",
+          "status": "pending"
+        },
+        {
+          "seq": 11,
+          "timestamp": "2026-12-29 17:55:01",
+          "event_type": "run.completed",
+          "summary": "run.completed",
+          "status": "run.completed"
+        }
+      ],
+      "turn_closure": "run.completed",
+      "entries": [
+        {
+          "seq": 1,
+          "timestamp": "2026-12-29 17:54:55",
+          "kind": "event",
+          "actor": "",
+          "event_type": "thread.decision",
+          "summary": "thread.decision",
+          "status": ""
+        },
+        {
+          "seq": 2,
+          "timestamp": "2026-12-29 17:54:55",
+          "kind": "event",
+          "actor": "",
+          "event_type": "session.context.budget",
+          "summary": "session.context.budget",
+          "status": ""
+        },
+        {
+          "seq": 3,
+          "timestamp": "2026-12-29 17:54:56",
+          "kind": "event",
+          "actor": "",
+          "event_type": "memory.context.built",
+          "summary": "memory.context.built",
+          "status": ""
+        },
+        {
+          "seq": 4,
+          "timestamp": "2026-12-29 17:54:56",
+          "kind": "event",
+          "actor": "",
+          "event_type": "knowledge_graph.source.resolved",
+          "summary": "knowledge_graph.source.resolved",
+          "status": ""
+        },
+        {
+          "seq": 5,
+          "timestamp": "2026-12-29 17:54:56",
+          "kind": "event",
+          "actor": "",
+          "event_type": "knowledge_graph.query.started",
+          "summary": "knowledge_graph.query.started",
+          "status": ""
+        },
+        {
+          "seq": 6,
+          "timestamp": "2026-12-29 17:54:56",
+          "kind": "event",
+          "actor": "",
+          "event_type": "knowledge_graph.query.completed",
+          "summary": "knowledge_graph.query.completed",
+          "status": ""
+        },
+        {
+          "seq": 7,
+          "timestamp": "2026-12-29 17:54:56",
+          "kind": "message",
+          "actor": "user",
+          "event_type": "message.inbound",
+          "summary": "Anomaly detected on dashboard.active_nodes_5m (severity=high). Observed=0.0, Baseline=18.0. Summary: Active Cortensor nodes in 5m window dropped to 0. Draft ...",
+          "status": ""
+        },
+        {
+          "seq": 8,
+          "timestamp": "2026-12-29 17:55:01",
+          "kind": "event",
+          "actor": "",
+          "event_type": "turn.outcome",
+          "summary": "turn.outcome",
+          "status": ""
+        },
+        {
+          "seq": 9,
+          "timestamp": "2026-12-29 17:55:01",
+          "kind": "event",
+          "actor": "",
+          "event_type": "memory.capture.result",
+          "summary": "memory.capture.result",
+          "status": ""
+        },
+        {
+          "seq": 10,
+          "timestamp": "2026-12-29 17:55:01",
+          "kind": "approval",
+          "actor": "policy",
+          "event_type": "policy_confirmation_prompt",
+          "summary": "night-shift: Policy confirmation required. delegate_incident_investigation Risk: write Side effects: local Reversibility: unknown Reason: UNKNOWN_REVERSIBILI...",
+          "status": "pending"
+        },
+        {
+          "seq": 11,
+          "timestamp": "2026-12-29 17:55:01",
+          "kind": "event",
+          "actor": "",
+          "event_type": "run.completed",
+          "summary": "run.completed",
+          "status": ""
+        }
+      ],
+      "error": null
+    },
+    {
+      "ok": true,
+      "session_id": "inv-inc-20261229172340-d04185",
+      "workflow": "incident_investigation",
+      "reference_id": "inc-20261229172340-d04185",
+      "captured_at": "2026-12-29T17:24:00.427871+00:00",
+      "event_count": 11,
+      "shown_count": 11,
+      "tool_calls": [
+        {
+          "seq": 10,
+          "timestamp": "2026-12-29 17:23:59",
+          "event_type": "policy_confirmation_prompt",
+          "summary": "night-shift: Policy confirmation required. delegate_incident_investigation Risk: write Side effects: local Reversibility: unknown Reason: UNKNOWN_REVERSIBILI...",
+          "status": "pending"
+        }
+      ],
+      "outcomes": [
+        {
+          "seq": 8,
+          "timestamp": "2026-12-29 17:23:59",
+          "event_type": "turn.outcome",
+          "summary": "turn.outcome",
+          "status": "turn.outcome"
+        },
+        {
+          "seq": 9,
+          "timestamp": "2026-12-29 17:23:59",
+          "event_type": "memory.capture.result",
+          "summary": "memory.capture.result",
+          "status": "memory.capture.result"
+        },
+        {
+          "seq": 10,
+          "timestamp": "2026-12-29 17:23:59",
+          "event_type": "policy_confirmation_prompt",
+          "summary": "night-shift: Policy confirmation required. delegate_incident_investigation Risk: write Side effects: local Reversibility: unknown Reason: UNKNOWN_REVERSIBILI...",
+          "status": "pending"
+        },
+        {
+          "seq": 11,
+          "timestamp": "2026-12-29 17:24:00",
+          "event_type": "run.completed",
+          "summary": "run.completed",
+          "status": "run.completed"
+        }
+      ],
+      "turn_closure": "run.completed",
+      "entries": [
+        {
+          "seq": 1,
+          "timestamp": "2026-12-29 17:23:41",
+          "kind": "event",
+          "actor": "",
+          "event_type": "thread.decision",
+          "summary": "thread.decision",
+          "status": ""
+        },
+        {
+          "seq": 2,
+          "timestamp": "2026-12-29 17:23:42",
+          "kind": "event",
+          "actor": "",
+          "event_type": "session.context.budget",
+          "summary": "session.context.budget",
+          "status": ""
+        },
+        {
+          "seq": 3,
+          "timestamp": "2026-12-29 17:23:43",
+          "kind": "event",
+          "actor": "",
+          "event_type": "memory.context.built",
+          "summary": "memory.context.built",
+          "status": ""
+        },
+        {
+          "seq": 4,
+          "timestamp": "2026-12-29 17:23:43",
+          "kind": "event",
+          "actor": "",
+          "event_type": "knowledge_graph.source.resolved",
+          "summary": "knowledge_graph.source.resolved",
+          "status": ""
+        },
+        {
+          "seq": 5,
+          "timestamp": "2026-12-29 17:23:43",
+          "kind": "event",
+          "actor": "",
+          "event_type": "knowledge_graph.query.started",
+          "summary": "knowledge_graph.query.started",
+          "status": ""
+        },
+        {
+          "seq": 6,
+          "timestamp": "2026-12-29 17:23:43",
+          "kind": "event",
+          "actor": "",
+          "event_type": "knowledge_graph.query.completed",
+          "summary": "knowledge_graph.query.completed",
+          "status": ""
+        },
+        {
+          "seq": 7,
+          "timestamp": "2026-12-29 17:23:43",
+          "kind": "message",
+          "actor": "user",
+          "event_type": "message.inbound",
+          "summary": "Anomaly detected on collectors.failed_count (severity=medium). Observed=3.0, Baseline=0.0. Summary: Multiple collectors failed (3): dashboard_active_nodes, d...",
+          "status": ""
+        },
+        {
+          "seq": 8,
+          "timestamp": "2026-12-29 17:23:59",
+          "kind": "event",
+          "actor": "",
+          "event_type": "turn.outcome",
+          "summary": "turn.outcome",
+          "status": ""
+        },
+        {
+          "seq": 9,
+          "timestamp": "2026-12-29 17:23:59",
+          "kind": "event",
+          "actor": "",
+          "event_type": "memory.capture.result",
+          "summary": "memory.capture.result",
+          "status": ""
+        },
+        {
+          "seq": 10,
+          "timestamp": "2026-12-29 17:23:59",
+          "kind": "approval",
+          "actor": "policy",
+          "event_type": "policy_confirmation_prompt",
+          "summary": "night-shift: Policy confirmation required. delegate_incident_investigation Risk: write Side effects: local Reversibility: unknown Reason: UNKNOWN_REVERSIBILI...",
+          "status": "pending"
+        },
+        {
+          "seq": 11,
+          "timestamp": "2026-12-29 17:24:00",
+          "kind": "event",
+          "actor": "",
+          "event_type": "run.completed",
+          "summary": "run.completed",
+          "status": ""
+        }
+      ],
+      "error": null
+    },
     {
       "ok": true,
       "session_id": "morning-2026-12-29",
@@ -653,286 +955,130 @@
         }
       ],
       "error": null
-    },
-    {
-      "ok": true,
-      "session_id": "morning-2026-12-26",
-      "workflow": "morning_report",
-      "reference_id": "2026-12-26",
-      "captured_at": "2026-12-26T09:14:07.643120+00:00",
-      "event_count": 11,
-      "shown_count": 11,
-      "tool_calls": [],
-      "outcomes": [
-        {
-          "seq": 8,
-          "timestamp": "2026-12-26 09:08:53",
-          "event_type": "turn.outcome",
-          "summary": "turn.outcome",
-          "status": "turn.outcome"
-        },
-        {
-          "seq": 9,
-          "timestamp": "2026-12-26 09:08:53",
-          "event_type": "memory.capture.result",
-          "summary": "memory.capture.result",
-          "status": "memory.capture.result"
-        },
-        {
-          "seq": 11,
-          "timestamp": "2026-12-26 09:08:53",
-          "event_type": "run.completed",
-          "summary": "run.completed",
-          "status": "run.completed"
-        }
-      ],
-      "turn_closure": "run.completed",
-      "entries": [
-        {
-          "seq": 1,
-          "timestamp": "2026-12-26 09:08:42",
-          "kind": "event",
-          "actor": "",
-          "event_type": "thread.decision",
-          "summary": "thread.decision",
-          "status": ""
-        },
-        {
-          "seq": 2,
-          "timestamp": "2026-12-26 09:08:42",
-          "kind": "event",
-          "actor": "",
-          "event_type": "session.context.budget",
-          "summary": "session.context.budget",
-          "status": ""
-        },
-        {
-          "seq": 3,
-          "timestamp": "2026-12-26 09:08:43",
-          "kind": "event",
-          "actor": "",
-          "event_type": "memory.context.built",
-          "summary": "memory.context.built",
-          "status": ""
-        },
-        {
-          "seq": 4,
-          "timestamp": "2026-12-26 09:08:43",
-          "kind": "event",
-          "actor": "",
-          "event_type": "knowledge_graph.source.resolved",
-          "summary": "knowledge_graph.source.resolved",
-          "status": ""
-        },
-        {
-          "seq": 5,
-          "timestamp": "2026-12-26 09:08:43",
-          "kind": "event",
-          "actor": "",
-          "event_type": "knowledge_graph.query.started",
-          "summary": "knowledge_graph.query.started",
-          "status": ""
-        },
-        {
-          "seq": 6,
-          "timestamp": "2026-12-26 09:08:43",
-          "kind": "event",
-          "actor": "",
-          "event_type": "knowledge_graph.query.completed",
-          "summary": "knowledge_graph.query.completed",
-          "status": ""
-        },
-        {
-          "seq": 7,
-          "timestamp": "2026-12-26 09:08:43",
-          "kind": "message",
-          "actor": "user",
-          "event_type": "message.inbound",
-          "summary": "Summarise this stored snapshot (collected by Night Shift, dated 2026-12-26 09:00 UTC; everything needed is below, no lookup). Stored Cortensor metrics: { \"da...",
-          "status": ""
-        },
-        {
-          "seq": 8,
-          "timestamp": "2026-12-26 09:08:53",
-          "kind": "event",
-          "actor": "",
-          "event_type": "turn.outcome",
-          "summary": "turn.outcome",
-          "status": ""
-        },
-        {
-          "seq": 9,
-          "timestamp": "2026-12-26 09:08:53",
-          "kind": "event",
-          "actor": "",
-          "event_type": "memory.capture.result",
-          "summary": "memory.capture.result",
-          "status": ""
-        },
-        {
-          "seq": 10,
-          "timestamp": "2026-12-26 09:08:53",
-          "kind": "message",
-          "actor": "assistant",
-          "event_type": "message.outbound",
-          "summary": "night-shift: Cortensor Night Shift \u2014 2026-12-26 - Chain: 3539900 blocks, 37465 tx today. - Block time: 5.15s avg. - Nodes: 19 active / 36 registered. - Porta...",
-          "status": ""
-        },
-        {
-          "seq": 11,
-          "timestamp": "2026-12-26 09:08:53",
-          "kind": "event",
-          "actor": "",
-          "event_type": "run.completed",
-          "summary": "run.completed",
-          "status": ""
-        }
-      ],
-      "error": null
-    },
-    {
-      "ok": true,
-      "session_id": "morning-2026-12-25",
-      "workflow": "morning_report",
-      "reference_id": "2026-12-25",
-      "captured_at": "2026-12-25T09:06:14.835411+00:00",
-      "event_count": 11,
-      "shown_count": 11,
-      "tool_calls": [],
-      "outcomes": [
-        {
-          "seq": 8,
-          "timestamp": "2026-12-25 09:00:30",
-          "event_type": "turn.outcome",
-          "summary": "turn.outcome",
-          "status": "turn.outcome"
-        },
-        {
-          "seq": 9,
-          "timestamp": "2026-12-25 09:00:30",
-          "event_type": "memory.capture.result",
-          "summary": "memory.capture.result",
-          "status": "memory.capture.result"
-        },
-        {
-          "seq": 11,
-          "timestamp": "2026-12-25 09:00:31",
-          "event_type": "run.completed",
-          "summary": "run.completed",
-          "status": "run.completed"
-        }
-      ],
-      "turn_closure": "run.completed",
-      "entries": [
-        {
-          "seq": 1,
-          "timestamp": "2026-12-25 09:00:15",
-          "kind": "event",
-          "actor": "",
-          "event_type": "thread.decision",
-          "summary": "thread.decision",
-          "status": ""
-        },
-        {
-          "seq": 2,
-          "timestamp": "2026-12-25 09:00:15",
-          "kind": "event",
-          "actor": "",
-          "event_type": "session.context.budget",
-          "summary": "session.context.budget",
-          "status": ""
-        },
-        {
-          "seq": 3,
-          "timestamp": "2026-12-25 09:00:16",
-          "kind": "event",
-          "actor": "",
-          "event_type": "memory.context.built",
-          "summary": "memory.context.built",
-          "status": ""
-        },
-        {
-          "seq": 4,
-          "timestamp": "2026-12-25 09:00:17",
-          "kind": "event",
-          "actor": "",
-          "event_type": "knowledge_graph.source.resolved",
-          "summary": "knowledge_graph.source.resolved",
-          "status": ""
-        },
-        {
-          "seq": 5,
-          "timestamp": "2026-12-25 09:00:17",
-          "kind": "event",
-          "actor": "",
-          "event_type": "knowledge_graph.query.started",
-          "summary": "knowledge_graph.query.started",
-          "status": ""
-        },
-        {
-          "seq": 6,
-          "timestamp": "2026-12-25 09:00:17",
-          "kind": "event",
-          "actor": "",
-          "event_type": "knowledge_graph.query.completed",
-          "summary": "knowledge_graph.query.completed",
-          "status": ""
-        },
-        {
-          "seq": 7,
-          "timestamp": "2026-12-25 09:00:17",
-          "kind": "message",
-          "actor": "user",
-          "event_type": "message.inbound",
-          "summary": "Summarise this stored snapshot (collected by Night Shift, dated 2026-12-25 09:00 UTC; everything needed is below, no lookup). Stored Cortensor metrics: { \"da...",
-          "status": ""
-        },
-        {
-          "seq": 8,
-          "timestamp": "2026-12-25 09:00:30",
-          "kind": "event",
-          "actor": "",
-          "event_type": "turn.outcome",
-          "summary": "turn.outcome",
-          "status": ""
-        },
-        {
-          "seq": 9,
-          "timestamp": "2026-12-25 09:00:30",
-          "kind": "event",
-          "actor": "",
-          "event_type": "memory.capture.result",
-          "summary": "memory.capture.result",
-          "status": ""
-        },
-        {
-          "seq": 10,
-          "timestamp": "2026-12-25 09:00:31",
-          "kind": "message",
-          "actor": "assistant",
-          "event_type": "message.outbound",
-          "summary": "night-shift: Cortensor Night Shift \u2014 2026-12-25 - Chain: 3521198 blocks, 35557 tx today. - Block time: 4.4s avg. - Nodes: 19 active / 36 registered. - Portal...",
-          "status": ""
-        },
-        {
-          "seq": 11,
-          "timestamp": "2026-12-25 09:00:31",
-          "kind": "event",
-          "actor": "",
-          "event_type": "run.completed",
-          "summary": "run.completed",
-          "status": ""
-        }
-      ],
-      "error": null
     }
   ],
-  "incidents": [],
+  "incidents": [
+    {
+      "id": "inc-20261229175454-b57c8e",
+      "created_at": "2026-12-29T17:54:54.953370+00:00",
+      "expires_at": "2026-12-29T18:54:54.953370+00:00",
+      "metric_name": "dashboard.active_nodes_5m",
+      "severity": "high",
+      "observed_value": 0.0,
+      "baseline_value": 18.0,
+      "summary": "Active Cortensor nodes in 5m window dropped to 0.",
+      "draft_note": "night-shift: Policy confirmation required.\ndelegate_incident_investigation\nRisk: write\nSide effects: local\nReversibility: unknown\nReason: UNKNOWN_REVERSIBILITY\nChoices: allow_once, allow_session, deny\nReply exactly yes or allow_once to allow once, session or allow_session to allow this tool for the session, or no or deny to cancel.",
+      "status": "pending_approval",
+      "decided_at": null,
+      "decision_reason": null
+    },
+    {
+      "id": "inc-20261229172340-d04185",
+      "created_at": "2026-12-29T17:23:40.989713+00:00",
+      "expires_at": "2026-12-29T18:23:40.989713+00:00",
+      "metric_name": "collectors.failed_count",
+      "severity": "medium",
+      "observed_value": 3.0,
+      "baseline_value": 0.0,
+      "summary": "Multiple collectors failed (3): dashboard_active_nodes, dashboard_active_nodes_stats, dashboard_node_versions.",
+      "draft_note": "night-shift: Policy confirmation required.\ndelegate_incident_investigation\nRisk: write\nSide effects: local\nReversibility: unknown\nReason: UNKNOWN_REVERSIBILITY\nChoices: allow_once, allow_session, deny\nReply exactly yes or allow_once to allow once, session or allow_session to allow this tool for the session, or no or deny to cancel.",
+      "status": "pending_approval",
+      "decided_at": null,
+      "decision_reason": null
+    }
+  ],
   "approvals_history": {
-    "pending": [],
+    "pending": [
+      {
+        "incident_id": "inc-20261229175454-b57c8e",
+        "metric_name": "dashboard.active_nodes_5m",
+        "severity": "high",
+        "status": "pending_approval",
+        "created_at": "2026-12-29T17:54:54.953370+00:00",
+        "expires_at": "2026-12-29T18:54:54.953370+00:00",
+        "decided_at": null,
+        "decision_reason": "",
+        "summary": "Active Cortensor nodes in 5m window dropped to 0.",
+        "source": "sqlite"
+      },
+      {
+        "incident_id": "inc-20261229172340-d04185",
+        "metric_name": "collectors.failed_count",
+        "severity": "medium",
+        "status": "pending_approval",
+        "created_at": "2026-12-29T17:23:40.989713+00:00",
+        "expires_at": "2026-12-29T18:23:40.989713+00:00",
+        "decided_at": null,
+        "decision_reason": "",
+        "summary": "Multiple collectors failed (3): dashboard_active_nodes, dashboard_active_nodes_stats, dashboard_node_versions.",
+        "source": "sqlite"
+      }
+    ],
     "decided": [],
-    "openminion_pending": [],
-    "openminion_events": []
+    "openminion_pending": [
+      {
+        "approval_id": "inc-20261229175454-b57c8e",
+        "session_id": "approve-inc-20261229175454-b57c8e",
+        "trace_id": "trace-inc-20261229175454-b57c8e",
+        "agent_id": "night-shift",
+        "tool_name": "publish_incident_note",
+        "consent_preview": "night-shift: Policy confirmation required. delegate_incident_investigation Risk: write Side effects: local Reversibility: unknown Reason: UNKNOWN_REVERSIBILITY Choices: allow_on...",
+        "requested_at": "2026-12-29T17:54:54.953370+00:00",
+        "expires_at": "2026-12-29T18:54:54.953370+00:00",
+        "status": "pending",
+        "expired": false,
+        "live": false
+      },
+      {
+        "approval_id": "inc-20261229172340-d04185",
+        "session_id": "approve-inc-20261229172340-d04185",
+        "trace_id": "trace-inc-20261229172340-d04185",
+        "agent_id": "night-shift",
+        "tool_name": "publish_incident_note",
+        "consent_preview": "night-shift: Policy confirmation required. delegate_incident_investigation Risk: write Side effects: local Reversibility: unknown Reason: UNKNOWN_REVERSIBILITY Choices: allow_on...",
+        "requested_at": "2026-12-29T17:23:40.989713+00:00",
+        "expires_at": "2026-12-29T18:23:40.989713+00:00",
+        "status": "pending",
+        "expired": false,
+        "live": false
+      }
+    ],
+    "openminion_events": [
+      {
+        "id": 1978,
+        "event_type": "approval.requested",
+        "created_at": "2026-12-29T17:55:02.143946+00:00",
+        "canonical_event_id": "approval:inc-20261229175454-b57c8e:requested",
+        "payload": {
+          "agent_id": "night-shift",
+          "approval_id": "inc-20261229175454-b57c8e",
+          "consent_preview": "night-shift: Policy confirmation required. delegate_incident_investigation Risk: write Side effects: local Reversibility: unknown Reason: UNKNOWN_REVERSIBILITY Choices: allow_on...",
+          "expires_at": "2026-12-29T18:54:54.953370+00:00",
+          "phase": "requested",
+          "requested_at": "2026-12-29T17:54:54.953370+00:00",
+          "session_id": "approve-inc-20261229175454-b57c8e",
+          "tool_name": "publish_incident_note",
+          "trace_id": "trace-inc-20261229175454-b57c8e"
+        }
+      },
+      {
+        "id": 1962,
+        "event_type": "approval.requested",
+        "created_at": "2026-12-29T17:24:00.683370+00:00",
+        "canonical_event_id": "approval:inc-20261229172340-d04185:requested",
+        "payload": {
+          "agent_id": "night-shift",
+          "approval_id": "inc-20261229172340-d04185",
+          "consent_preview": "night-shift: Policy confirmation required. delegate_incident_investigation Risk: write Side effects: local Reversibility: unknown Reason: UNKNOWN_REVERSIBILITY Choices: allow_on...",
+          "expires_at": "2026-12-29T18:23:40.989713+00:00",
+          "phase": "requested",
+          "requested_at": "2026-12-29T17:23:40.989713+00:00",
+          "session_id": "approve-inc-20261229172340-d04185",
+          "tool_name": "publish_incident_note",
+          "trace_id": "trace-inc-20261229172340-d04185"
+        }
+      }
+    ]
   },
   "memory_consolidations": [
     {
@@ -1576,21 +1722,6 @@
   "signal_history": {
     "portal.healthy": [
       {
-        "collected_at": "2026-12-28T15:58:49.423659+00:00",
-        "metric_value": 1.0,
-        "source": "portal_health"
-      },
-      {
-        "collected_at": "2026-12-28T16:14:15.962089+00:00",
-        "metric_value": 1.0,
-        "source": "portal_health"
-      },
-      {
-        "collected_at": "2026-12-28T16:29:54.340460+00:00",
-        "metric_value": 1.0,
-        "source": "portal_health"
-      },
-      {
         "collected_at": "2026-12-28T16:45:20.862219+00:00",
         "metric_value": 1.0,
         "source": "portal_health"
@@ -2052,27 +2183,27 @@
       },
       {
         "collected_at": "2026-12-29T17:06:29.379140+00:00",
+        "metric_value": 1.0,
+        "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-29T17:23:33.756808+00:00",
+        "metric_value": 1.0,
+        "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-29T17:39:24.172570+00:00",
+        "metric_value": 1.0,
+        "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-29T17:54:53.459582+00:00",
         "metric_value": 1.0,
         "source": "portal_health"
       }
     ],
     "portal.tracked_sessions": [
       {
-        "collected_at": "2026-12-28T15:58:49.423659+00:00",
-        "metric_value": 11.0,
-        "source": "portal_health"
-      },
-      {
-        "collected_at": "2026-12-28T16:14:15.962089+00:00",
-        "metric_value": 11.0,
-        "source": "portal_health"
-      },
-      {
-        "collected_at": "2026-12-28T16:29:54.340460+00:00",
-        "metric_value": 11.0,
-        "source": "portal_health"
-      },
-      {
         "collected_at": "2026-12-28T16:45:20.862219+00:00",
         "metric_value": 11.0,
         "source": "portal_health"
@@ -2536,14 +2667,24 @@
         "collected_at": "2026-12-29T17:06:29.379140+00:00",
         "metric_value": 11.0,
         "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-29T17:23:33.756808+00:00",
+        "metric_value": 11.0,
+        "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-29T17:39:24.172570+00:00",
+        "metric_value": 11.0,
+        "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-29T17:54:53.459582+00:00",
+        "metric_value": 11.0,
+        "source": "portal_health"
       }
     ],
     "dashboard.active_nodes_5m": [
-      {
-        "collected_at": "2026-12-28T15:58:48.353777+00:00",
-        "metric_value": 19.0,
-        "source": "dashboard_active_nodes"
-      },
       {
         "collected_at": "2026-12-28T16:14:14.979098+00:00",
         "metric_value": 19.0,
@@ -3018,14 +3159,14 @@
         "collected_at": "2026-12-29T17:06:28.363171+00:00",
         "metric_value": 17.0,
         "source": "dashboard_active_nodes"
+      },
+      {
+        "collected_at": "2026-12-29T17:54:52.528909+00:00",
+        "metric_value": 0.0,
+        "source": "dashboard_active_nodes"
       }
     ],
     "dashboard.total_nodes_registered": [
-      {
-        "collected_at": "2026-12-28T15:58:49.300729+00:00",
-        "metric_value": 36.0,
-        "source": "dashboard_node_versions"
-      },
       {
         "collected_at": "2026-12-28T16:14:15.816789+00:00",
         "metric_value": 36.0,
@@ -3500,24 +3641,14 @@
         "collected_at": "2026-12-29T17:06:29.235654+00:00",
         "metric_value": 36.0,
         "source": "dashboard_node_versions"
+      },
+      {
+        "collected_at": "2026-12-29T17:54:53.340260+00:00",
+        "metric_value": 36.0,
+        "source": "dashboard_node_versions"
       }
     ],
     "explorer.average_block_time_ms": [
-      {
-        "collected_at": "2026-12-28T15:58:47.684714+00:00",
-        "metric_value": 6246.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-28T16:14:14.285034+00:00",
-        "metric_value": 6762.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-28T16:29:53.012338+00:00",
-        "metric_value": 7097.0,
-        "source": "explorer_stats"
-      },
       {
         "collected_at": "2026-12-28T16:45:19.424765+00:00",
         "metric_value": 5309.0,
@@ -3982,24 +4113,24 @@
         "collected_at": "2026-12-29T17:06:27.595744+00:00",
         "metric_value": 5602.0,
         "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-29T17:23:32.414089+00:00",
+        "metric_value": 4837.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-29T17:39:23.006630+00:00",
+        "metric_value": 6040.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-29T17:54:52.102667+00:00",
+        "metric_value": 5743.0,
+        "source": "explorer_stats"
       }
     ],
     "explorer.transactions_today": [
-      {
-        "collected_at": "2026-12-28T15:58:47.684714+00:00",
-        "metric_value": 35552.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-28T16:14:14.285034+00:00",
-        "metric_value": 35552.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-28T16:29:53.012338+00:00",
-        "metric_value": 35552.0,
-        "source": "explorer_stats"
-      },
       {
         "collected_at": "2026-12-28T16:45:19.424765+00:00",
         "metric_value": 35552.0,
@@ -4462,27 +4593,27 @@
       },
       {
         "collected_at": "2026-12-29T17:06:27.595744+00:00",
+        "metric_value": 28752.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-29T17:23:32.414089+00:00",
+        "metric_value": 28752.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-29T17:39:23.006630+00:00",
+        "metric_value": 28752.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-29T17:54:52.102667+00:00",
         "metric_value": 28752.0,
         "source": "explorer_stats"
       }
     ],
     "explorer.total_blocks": [
       {
-        "collected_at": "2026-12-28T15:58:47.684714+00:00",
-        "metric_value": 3579886.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-28T16:14:14.285034+00:00",
-        "metric_value": 3579886.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-28T16:29:53.012338+00:00",
-        "metric_value": 3579886.0,
-        "source": "explorer_stats"
-      },
-      {
         "collected_at": "2026-12-28T16:45:19.424765+00:00",
         "metric_value": 3579886.0,
         "source": "explorer_stats"
@@ -4944,6 +5075,21 @@
       },
       {
         "collected_at": "2026-12-29T17:06:27.595744+00:00",
+        "metric_value": 3595253.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-29T17:23:32.414089+00:00",
+        "metric_value": 3595253.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-29T17:39:23.006630+00:00",
+        "metric_value": 3595253.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-29T17:54:52.102667+00:00",
         "metric_value": 3595253.0,
         "source": "explorer_stats"
       }
@@ -5334,22 +5480,6 @@
   },
   "chart_series": {
     "active_nodes": [
-      [
-        "2026-12-22T17:14:05.120371+00:00",
-        19.0
-      ],
-      [
-        "2026-12-22T17:29:27.995664+00:00",
-        19.0
-      ],
-      [
-        "2026-12-22T17:44:54.419376+00:00",
-        19.0
-      ],
-      [
-        "2026-12-22T18:01:05.086167+00:00",
-        19.0
-      ],
       [
         "2026-12-22T18:16:29.930770+00:00",
         19.0
@@ -7889,25 +8019,13 @@
       [
         "2026-12-29T17:06:28.363171+00:00",
         17.0
+      ],
+      [
+        "2026-12-29T17:54:52.528909+00:00",
+        0.0
       ]
     ],
     "block_time_s": [
-      [
-        "2026-12-22T17:14:04.401075+00:00",
-        6.912
-      ],
-      [
-        "2026-12-22T17:29:27.502120+00:00",
-        4.028
-      ],
-      [
-        "2026-12-22T17:44:53.880656+00:00",
-        7.257
-      ],
-      [
-        "2026-12-22T18:01:04.213926+00:00",
-        6.972
-      ],
       [
         "2026-12-22T18:16:29.515818+00:00",
         5.752
@@ -10447,6 +10565,18 @@
       [
         "2026-12-29T17:06:27.595744+00:00",
         5.602
+      ],
+      [
+        "2026-12-29T17:23:32.414089+00:00",
+        4.837
+      ],
+      [
+        "2026-12-29T17:39:23.006630+00:00",
+        6.04
+      ],
+      [
+        "2026-12-29T17:54:52.102667+00:00",
+        5.743
       ]
     ],
     "process_starts": [
