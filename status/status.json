@@ -1,18 +1,18 @@
 {
-  "generated_at": "2026-12-30T03:07:15.730399+00:00",
+  "generated_at": "2026-12-30T04:08:04.778205+00:00",
   "unattended": {
     "running_since": "2026-12-03T06:37:27.507025+00:00",
-    "running_hours": 644.5,
+    "running_hours": 645.5,
     "hands_off_since": "2026-12-17T05:24:58.673749+00:00",
-    "hands_off_hours": 309.7,
-    "collection_cycles": 2517,
+    "hands_off_hours": 310.7,
+    "collection_cycles": 2521,
     "automatic_restarts": 0,
-    "last_collection_at": "2026-12-30T02:55:42.826450+00:00",
-    "last_collection_age_seconds": 693,
+    "last_collection_at": "2026-12-30T03:58:58.229782+00:00",
+    "last_collection_age_seconds": 547,
     "stale": false
   },
   "uptime_pct": 99.94,
-  "collections_ok": 15095,
+  "collections_ok": 15119,
   "collections_failed": 9,
   "avg_collector_latency_ms": 259.19,
   "avg_provider_turn_ms": 12871.74,
@@ -22,13 +22,13 @@
   "restarts": 2,
   "process_starts": 32,
   "heartbeat": {
-    "ts": "2026-12-30T02:55:42.826450+00:00",
+    "ts": "2026-12-30T03:58:58.229782+00:00",
     "pid": 580097,
     "run_date": "2026-12-30",
-    "cycle": 2517,
+    "cycle": 2521,
     "collect_ok": true,
     "consecutive_failures": 0,
-    "process_rss_mb": 140.66,
+    "process_rss_mb": 175.07,
     "sqlite_db_bytes": 188588032,
     "last_report_date": "2026-12-29",
     "provider_switches": 0,
@@ -91,7 +91,7 @@
     },
     {
       "date": "2026-12-30",
-      "collections_ok": 72,
+      "collections_ok": 96,
       "collections_failed": 0,
       "restarts": 0,
       "starts": 0
@@ -1693,26 +1693,6 @@
   "signal_history": {
     "portal.healthy": [
       {
-        "collected_at": "2026-12-29T01:42:56.072030+00:00",
-        "metric_value": 1.0,
-        "source": "portal_health"
-      },
-      {
-        "collected_at": "2026-12-29T01:58:22.218385+00:00",
-        "metric_value": 1.0,
-        "source": "portal_health"
-      },
-      {
-        "collected_at": "2026-12-29T02:13:48.337815+00:00",
-        "metric_value": 1.0,
-        "source": "portal_health"
-      },
-      {
-        "collected_at": "2026-12-29T02:30:31.619362+00:00",
-        "metric_value": 1.0,
-        "source": "portal_health"
-      },
-      {
         "collected_at": "2026-12-29T02:46:01.975503+00:00",
         "metric_value": 1.0,
         "source": "portal_health"
@@ -2169,32 +2149,32 @@
       },
       {
         "collected_at": "2026-12-30T02:55:36.152091+00:00",
+        "metric_value": 1.0,
+        "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-30T03:11:08.098133+00:00",
+        "metric_value": 1.0,
+        "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-30T03:26:34.535257+00:00",
+        "metric_value": 1.0,
+        "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-30T03:42:01.140016+00:00",
+        "metric_value": 1.0,
+        "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-30T03:58:53.012100+00:00",
         "metric_value": 1.0,
         "source": "portal_health"
       }
     ],
     "portal.tracked_sessions": [
       {
-        "collected_at": "2026-12-29T01:42:56.072030+00:00",
-        "metric_value": 11.0,
-        "source": "portal_health"
-      },
-      {
-        "collected_at": "2026-12-29T01:58:22.218385+00:00",
-        "metric_value": 11.0,
-        "source": "portal_health"
-      },
-      {
-        "collected_at": "2026-12-29T02:13:48.337815+00:00",
-        "metric_value": 11.0,
-        "source": "portal_health"
-      },
-      {
-        "collected_at": "2026-12-29T02:30:31.619362+00:00",
-        "metric_value": 11.0,
-        "source": "portal_health"
-      },
-      {
         "collected_at": "2026-12-29T02:46:01.975503+00:00",
         "metric_value": 11.0,
         "source": "portal_health"
@@ -2653,29 +2633,29 @@
         "collected_at": "2026-12-30T02:55:36.152091+00:00",
         "metric_value": 11.0,
         "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-30T03:11:08.098133+00:00",
+        "metric_value": 11.0,
+        "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-30T03:26:34.535257+00:00",
+        "metric_value": 11.0,
+        "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-30T03:42:01.140016+00:00",
+        "metric_value": 11.0,
+        "source": "portal_health"
+      },
+      {
+        "collected_at": "2026-12-30T03:58:53.012100+00:00",
+        "metric_value": 11.0,
+        "source": "portal_health"
       }
     ],
     "dashboard.active_nodes_5m": [
-      {
-        "collected_at": "2026-12-29T01:10:46.213699+00:00",
-        "metric_value": 19.0,
-        "source": "dashboard_active_nodes"
-      },
-      {
-        "collected_at": "2026-12-29T01:27:27.126593+00:00",
-        "metric_value": 19.0,
-        "source": "dashboard_active_nodes"
-      },
-      {
-        "collected_at": "2026-12-29T01:42:55.111354+00:00",
-        "metric_value": 19.0,
-        "source": "dashboard_active_nodes"
-      },
-      {
-        "collected_at": "2026-12-29T01:58:21.404568+00:00",
-        "metric_value": 19.0,
-        "source": "dashboard_active_nodes"
-      },
       {
         "collected_at": "2026-12-29T02:13:47.561804+00:00",
         "metric_value": 19.0,
@@ -3135,29 +3115,29 @@
         "collected_at": "2026-12-30T02:55:34.866558+00:00",
         "metric_value": 17.0,
         "source": "dashboard_active_nodes"
+      },
+      {
+        "collected_at": "2026-12-30T03:11:07.196308+00:00",
+        "metric_value": 17.0,
+        "source": "dashboard_active_nodes"
+      },
+      {
+        "collected_at": "2026-12-30T03:26:33.626422+00:00",
+        "metric_value": 17.0,
+        "source": "dashboard_active_nodes"
+      },
+      {
+        "collected_at": "2026-12-30T03:41:59.953007+00:00",
+        "metric_value": 17.0,
+        "source": "dashboard_active_nodes"
+      },
+      {
+        "collected_at": "2026-12-30T03:58:51.729656+00:00",
+        "metric_value": 17.0,
+        "source": "dashboard_active_nodes"
       }
     ],
     "dashboard.total_nodes_registered": [
-      {
-        "collected_at": "2026-12-29T01:10:46.983375+00:00",
-        "metric_value": 36.0,
-        "source": "dashboard_node_versions"
-      },
-      {
-        "collected_at": "2026-12-29T01:27:29.209971+00:00",
-        "metric_value": 36.0,
-        "source": "dashboard_node_versions"
-      },
-      {
-        "collected_at": "2026-12-29T01:42:55.962769+00:00",
-        "metric_value": 36.0,
-        "source": "dashboard_node_versions"
-      },
-      {
-        "collected_at": "2026-12-29T01:58:22.110714+00:00",
-        "metric_value": 36.0,
-        "source": "dashboard_node_versions"
-      },
       {
         "collected_at": "2026-12-29T02:13:48.219214+00:00",
         "metric_value": 36.0,
@@ -3617,29 +3597,29 @@
         "collected_at": "2026-12-30T02:55:35.977617+00:00",
         "metric_value": 36.0,
         "source": "dashboard_node_versions"
+      },
+      {
+        "collected_at": "2026-12-30T03:11:07.974997+00:00",
+        "metric_value": 36.0,
+        "source": "dashboard_node_versions"
+      },
+      {
+        "collected_at": "2026-12-30T03:26:34.406032+00:00",
+        "metric_value": 36.0,
+        "source": "dashboard_node_versions"
+      },
+      {
+        "collected_at": "2026-12-30T03:42:00.850198+00:00",
+        "metric_value": 36.0,
+        "source": "dashboard_node_versions"
+      },
+      {
+        "collected_at": "2026-12-30T03:58:52.835259+00:00",
+        "metric_value": 36.0,
+        "source": "dashboard_node_versions"
       }
     ],
     "explorer.average_block_time_ms": [
-      {
-        "collected_at": "2026-12-29T01:42:54.662663+00:00",
-        "metric_value": 6491.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-29T01:58:20.897784+00:00",
-        "metric_value": 8684.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-29T02:13:47.146628+00:00",
-        "metric_value": 8677.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-29T02:30:29.913930+00:00",
-        "metric_value": 5829.0,
-        "source": "explorer_stats"
-      },
       {
         "collected_at": "2026-12-29T02:46:00.641932+00:00",
         "metric_value": 8640.0,
@@ -4099,29 +4079,29 @@
         "collected_at": "2026-12-30T02:55:34.146699+00:00",
         "metric_value": 3578.0,
         "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-30T03:11:06.867032+00:00",
+        "metric_value": 3286.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-30T03:26:33.223353+00:00",
+        "metric_value": 6291.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-30T03:41:59.442579+00:00",
+        "metric_value": 5037.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-30T03:58:51.213327+00:00",
+        "metric_value": 4630.0,
+        "source": "explorer_stats"
       }
     ],
     "explorer.transactions_today": [
-      {
-        "collected_at": "2026-12-29T01:42:54.662663+00:00",
-        "metric_value": 28752.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-29T01:58:20.897784+00:00",
-        "metric_value": 28752.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-29T02:13:47.146628+00:00",
-        "metric_value": 28752.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-29T02:30:29.913930+00:00",
-        "metric_value": 28752.0,
-        "source": "explorer_stats"
-      },
       {
         "collected_at": "2026-12-29T02:46:00.641932+00:00",
         "metric_value": 28752.0,
@@ -4579,32 +4559,32 @@
       },
       {
         "collected_at": "2026-12-30T02:55:34.146699+00:00",
+        "metric_value": 33039.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-30T03:11:06.867032+00:00",
+        "metric_value": 33039.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-30T03:26:33.223353+00:00",
+        "metric_value": 33039.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-30T03:41:59.442579+00:00",
+        "metric_value": 33039.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-30T03:58:51.213327+00:00",
         "metric_value": 33039.0,
         "source": "explorer_stats"
       }
     ],
     "explorer.total_blocks": [
       {
-        "collected_at": "2026-12-29T01:42:54.662663+00:00",
-        "metric_value": 3584541.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-29T01:58:20.897784+00:00",
-        "metric_value": 3585638.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-29T02:13:47.146628+00:00",
-        "metric_value": 3585638.0,
-        "source": "explorer_stats"
-      },
-      {
-        "collected_at": "2026-12-29T02:30:29.913930+00:00",
-        "metric_value": 3585638.0,
-        "source": "explorer_stats"
-      },
-      {
         "collected_at": "2026-12-29T02:46:00.641932+00:00",
         "metric_value": 3585638.0,
         "source": "explorer_stats"
@@ -5061,6 +5041,26 @@
       },
       {
         "collected_at": "2026-12-30T02:55:34.146699+00:00",
+        "metric_value": 3602532.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-30T03:11:06.867032+00:00",
+        "metric_value": 3602532.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-30T03:26:33.223353+00:00",
+        "metric_value": 3602532.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-30T03:41:59.442579+00:00",
+        "metric_value": 3602532.0,
+        "source": "explorer_stats"
+      },
+      {
+        "collected_at": "2026-12-30T03:58:51.213327+00:00",
         "metric_value": 3602532.0,
         "source": "explorer_stats"
       }
@@ -5451,22 +5451,6 @@
   },
   "chart_series": {
     "active_nodes": [
-      [
-        "2026-12-23T03:09:50.757385+00:00",
-        19.0
-      ],
-      [
-        "2026-12-23T03:26:04.539898+00:00",
-        19.0
-      ],
-      [
-        "2026-12-23T03:41:28.859542+00:00",
-        19.0
-      ],
-      [
-        "2026-12-23T03:56:54.852694+00:00",
-        19.0
-      ],
       [
         "2026-12-23T04:12:21.945532+00:00",
         19.0
@@ -7994,25 +7978,25 @@
       [
         "2026-12-30T02:55:34.866558+00:00",
         17.0
+      ],
+      [
+        "2026-12-30T03:11:07.196308+00:00",
+        17.0
+      ],
+      [
+        "2026-12-30T03:26:33.626422+00:00",
+        17.0
+      ],
+      [
+        "2026-12-30T03:41:59.953007+00:00",
+        17.0
+      ],
+      [
+        "2026-12-30T03:58:51.729656+00:00",
+        17.0
       ]
     ],
     "block_time_s": [
-      [
-        "2026-12-23T03:09:50.262442+00:00",
-        6.788
-      ],
-      [
-        "2026-12-23T03:26:03.749824+00:00",
-        5.697
-      ],
-      [
-        "2026-12-23T03:41:28.305917+00:00",
-        7.246
-      ],
-      [
-        "2026-12-23T03:56:54.365378+00:00",
-        8.01
-      ],
       [
         "2026-12-23T04:12:21.582309+00:00",
         6.067
@@ -10548,6 +10532,22 @@
       [
         "2026-12-30T02:55:34.146699+00:00",
         3.578
+      ],
+      [
+        "2026-12-30T03:11:06.867032+00:00",
+        3.286
+      ],
+      [
+        "2026-12-30T03:26:33.223353+00:00",
+        6.291
+      ],
+      [
+        "2026-12-30T03:41:59.442579+00:00",
+        5.037
+      ],
+      [
+        "2026-12-30T03:58:51.213327+00:00",
+        4.63
       ]
     ],
     "process_starts": [
